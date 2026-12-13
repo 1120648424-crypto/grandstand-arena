@@ -1,0 +1,21 @@
+首页体育宣传短片（远程播放，不打包视频文件）
+
+篮球：Talented basketball player dunking — Ruben Velasco / Mixkit
+来源：https://mixkit.co/free-stock-video/talented-basketball-player-dunking-44454/
+视频：https://assets.mixkit.co/videos/44454/44454-720.mp4
+封面：https://assets.mixkit.co/videos/44454/44454-thumb-720-0.jpg
+
+足球：Goal play in a semi-professional soccer game — Mixkit
+来源：https://mixkit.co/free-stock-video/goal-play-in-a-semi-professional-soccer-game-43499/
+视频：https://assets.mixkit.co/videos/43499/43499-720.mp4
+封面：https://assets.mixkit.co/videos/43499/43499-thumb-720-0.jpg
+
+素材页面标注：Mixkit Stock Video Free License，可用于商业或个人项目。
+许可说明：https://mixkit.co/license/#videoFree
+核对日期：2026-12-13
+
+短片为体育宣传素材，未标注或暗示为特定职业联赛比赛录像。
+
+另有 18 条赛事高光，使用哔哩哔哩站外播放器静音嵌入。视频 ID、作者、标题和封面路径见 dist/venue-highlights.js。
+播放器 https://player.bilibili.com/
+原片链接 https://www.bilibili.com/video/{bvid}/

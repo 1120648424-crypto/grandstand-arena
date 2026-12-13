@@ -1,52 +1,301 @@
+import {initWatch} from './watch.js';
+import {preview as previewFixture} from './fixture-preview.js';
+import {initShell} from './arena-shell.js';
+import {initFanHub} from './fan-hub.js';
+import {initCompanion} from './companion.js';
+import {initHomePromo} from './home-promo.js';
+import {livePlatform, normalizeLiveRoom, parseRoomEntry} from './room-entry.mjs';
+import {teams, teamGroups, teamKit} from './team-kits.mjs';
+import {avatarOptions, faceFields, faceValue, gasCue, hasFixedAppearance} from './avatar-options.mjs';
 import * as venue from './scene.js';
+import {smokeView} from './smoke-view.js';
 import {initCrowd} from './crowd.js';
-import {initMedia} from './media.js';
+import {initMedia,sourceHint} from './media.js';
+import {initVenueControls} from './venue-controls.js';
 const el=id=>document.getElementById(id);
 const screen=el('screen'),stage=el('stage');
+// Keep number-key shortcuts in source order as controls move between menus.
+const buttons=[...document.querySelectorAll('[data-type]')];
+initShell();
+initHomePromo(el('home'),el('homePromo'));
+const companion=initCompanion();
 const crowd=initCrowd(el('effects'));
+const smoke=smokeView(el('effects'),el('smokeAction'),crowd.exhale);
 const media=initMedia(screen,el('sources'));
 el('castNow').onclick=()=>media.cast();
 let arena;
 try{arena=await venue.initScene(stage,screen)}catch(error){console.error(error);stage.append(screen);screen.style.cssText='position:absolute;inset:5%;width:90%;height:90%';el('presence').textContent='平面观赛'}
-const seat=el('seat');
-for(let i=0;i<48;i++){seat.add(new Option(String.fromCharCode(65+Math.floor(i/8))+'排 '+(1+i%8)+'座',i))}
-seat.value='35';seat.onchange=()=>arena?.seat(+seat.value);
-arena?.seat(35);
-const id=crypto.randomUUID?.()||Math.random().toString(36);
-let shared=false,muted=false,last=0;
-const channel=typeof BroadcastChannel==='function'?new BroadcastChannel('grandstand-audience'):null;
-function receive(kind,data){if(kind==='reaction'){if(data.id!==id && Number(data.seat)!==currentSeat && /^#[0-9a-f]{6}$/i.test(data.jersey)){arena?.setTeam?.(Number(data.seat),Object.hasOwn(teams,data.team)?data.team:null);arena?.setFaction?.(Number(data.seat),data.faction);arena?.setJersey?.(Number(data.seat),data.jersey)}arena?.react(data.type,data.seat,data.id===id);crowd.react(data.type)}else if(kind==='chat'){if(danmuEnabled){const line=document.createElement('span');line.className='danmu';line.style.top=(12+Math.random()*48)+'%';line.textContent=data.message;el('effects').append(line);line.addEventListener('animationend',()=>line.remove());}const li=document.createElement('li');li.textContent=(data.id===id?'你':'观众')+' · '+data.message;el('messages').append(li);if(el('messages').children.length>60)el('messages').firstChild.remove();if(!el('chatPanel').hidden)li.scrollIntoView({block:'nearest'})}}
-if(channel)channel.onmessage=e=>{if(!shared)receive(e.data.kind,e.data.data)};
-function send(kind,data){data.id=id;receive(kind,data);if(shared){fetch('/arena-'+(kind==='chat'?'chat':'react')+'?'+new URLSearchParams(data),{method:'POST'}).catch(console.warn)}else channel?.postMessage({kind,data})}
-fetch('/arena-mode').then(r=>r.text()).then(mode=>{if(mode!=='shared')return;const stream=new EventSource('/arena-events');stream.onopen=()=>shared=true;stream.onerror=()=>{shared=false;el('presence').textContent='正在重连'};stream.addEventListener('audience',e=>el('presence').textContent=e.data+' 人在场');for(const kind of ['chat','reaction'])stream.addEventListener(kind,e=>{const data=JSON.parse(e.data);if(data.id!==id)receive(kind,data)})}).catch(()=>{});
-function react(type){if(Date.now()-last<350)return;last=Date.now();send('reaction',{type,seat:seat.value,jersey:appearance.jerseyColor,faction:appearance.faction,team:appearance.team})}
-const buttons=[...document.querySelectorAll('[data-type]')];for(const b of buttons)b.onclick=()=>react(b.dataset.type);
-el('chatForm').onsubmit=e=>{e.preventDefault();const message=el('msg').value.trim();if(message)send('chat',{message});el('msg').value=''};
-el('mute').onclick=()=>{muted=!muted;crowd.mute(muted);el('mute').textContent='观众音效 · '+(muted?'关':'开')};
-el('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.();
-window.addEventListener('keydown',e=>{if(e.repeat||['INPUT','SELECT','TEXTAREA','BUTTON'].includes(e.target.tagName))return;const b=e.code==='Space'?buttons[0]:buttons[Number(e.key)-1];if(b){e.preventDefault();react(b.dataset.type)}});
+function syncSceneVisibility(){
+ const visible=el('home').hidden&&el('teamPanel').hidden&&!document.hidden&&!document.body.classList.contains('watch-focus');
+ if(!visible)smoke.stop();
+ arena?.setVisible(visible);
+ if(document.querySelector('aside:not([hidden]),dialog[open]'))arena?.cancelInput();
+}
+const sceneVisibilityObserver=new MutationObserver(syncSceneVisibility);
+for(const id of ['home','teamPanel','statsPanel','chatPanel','panel','gamesPanel','companionPanel','fanPanel'])sceneVisibilityObserver.observe(el(id),{attributes:true,attributeFilter:['hidden']});
+document.addEventListener('visibilitychange',syncSceneVisibility);
+syncSceneVisibility();
+let muted=false,last=0,venueControls;
+function receive(kind,data,self){if(kind==='reaction'){
+ if(watch.active()||document.hidden||document.body.classList.contains('playing'))return;
+ if(self){
+  if(data.type==='smoke')smoke.start();
+  else smoke.stop();
+ }
+ arena?.react(data.type,data.id,self,data.type==='smoke'?crowd.exhale:undefined);
+ crowd.react(data.type);
+}else if(kind==='chat'){if(data.voice==='1'&&!watch.active())playQuickVoice(data.message);if(danmuEnabled&&!watch.active()){const line=document.createElement('span');line.className='danmu';line.style.setProperty('--track',String(Math.random()));line.textContent=data.message;el('danmuLayer').append(line);line.addEventListener('animationend',()=>line.remove());}const li=document.createElement('li');li.textContent=(self?'你':data.name||'观众')+' · '+data.message;el('messages').append(li);if(el('messages').children.length>60)el('messages').firstChild.remove();if(!el('chatPanel').hidden)li.scrollIntoView({block:'nearest'})}}
+const send=(kind,data)=>venueControls?.send(kind,data);
+function react(type){
+ if((type==='smoke'&&smoke.active())||Date.now()-last<350)return;
+ last=Date.now();
+ companion.react(type);
+ if(type==='smoke')crowd.prepare();
+ send('reaction',{type});
+}
+for(const b of buttons)b.onclick=()=>react(b.dataset.type);
+el('chatForm').onsubmit = event => {
+  event.preventDefault();
+  const input = el('msg');
+  const message = input.value.trim();
+  if (message && send('chat', {message})) input.value = '';
+};
+el('mute').onclick=()=>{muted=!muted;crowd.mute(muted);el('crowdMuteState').textContent=muted?'关':'开';el('mute').setAttribute('aria-pressed',String(muted))};
 
-const phrases=['别急，有钳！','这都能接？','半场开香槟','这把我奶的','把把起大狙，把把没经济','保枪也是战术','一滴血也是满状态','教练正在热身','这烟里有人！','牛逼','漂！漂！漂！','下一张图：飞机场','发送他们的房子','真他妈菜','傻逼'];
-let phraseOffset=0;
-function showPhrases(){el('memes').querySelectorAll('[data-phrase]').forEach(b=>b.remove());
-for(let i=0;i<6;i++){const phrase=phrases[(phraseOffset+i)%phrases.length];
- const button=document.createElement('button');button.dataset.phrase=phrase;button.textContent=phrase;button.onclick=()=>send('chat',{message:phrase});el('memes').append(button)
+window.addEventListener('keydown',e=>{
+ if(e.repeat||e.ctrlKey||e.metaKey||e.altKey||watch.active()||!el('home').hidden||document.body.classList.contains('playing'))return;
+ if(e.target.isContentEditable||['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName)||document.querySelector('aside:not([hidden]),dialog[open]'))return;
+ if(e.code==='Space'&&e.target.tagName==='BUTTON')return;
+ const b=e.code==='Space'?buttons.find(b=>b.dataset.type==='cheer'):buttons[Number(e.key)-1];
+ if(b){e.preventDefault();react(b.dataset.type)}
+});
+
+const phrases=[
+ 'kskbl','zdjd','我能打上海major！','👆🤓👇👆🤓👇👆🤓👇','？？？？？？','哈哈哈哈哈','哦哦哦哦哦哦','感觉不如.....','j哥又在指挥洋人进点了',
+ '这不是外挂！','你再弹个广告试试呢？','啊啊啊啊啊','都给我cf校长跪下','还真是还真是','扎啤吧你','我们瓦有世界冠军你们cs有什么？','体育生别偷我外卖',
+ '嚼嚼嚼嚼嚼','你嘴唇有点发紫，心脏可能不好','坏坏坏坏坏','帅完了','我是冠军他是什么','有的老将在兜底 有的老将在圈米','来点广告想练定位了','lets go！ lets go！',
+ '颗秒！','以下范上！','神中神','黑子说话！',
+ '现在倡导世界和平，你这个逼在这看枪战是什么意思','弗雷尔卓德瓦学弟','我都想起来了，我是瓦学弟！',
+ '虽败犹荣','荣荣荣荣荣荣','天胡开局','maybe not today maybe not tomorrow but one day i will be a champion','we are falcons','空悲切','在杭州找一个吃槟郎又矮又丑的男朋友',
+ '你头能别一直晃吗，我网贷验证一直不通过',
+ '都是铜陵人我原本没想酱味大鸡',
+ '直播人呢？为什么摄像头前是条狗',
+ '考六级把money写成monesy怎么办',
+ '擎天柱的孩子出生是上身份证还是车牌',
+ '一直烦 串不串',
+ '白骨精头疼是挂骨科还是脑科',
+ '喵喵喵喵喵喵',
+ '如何分辨狼和狗，看毛发 捋不平是狼 捋正好是狗',
+ '遇上我们，你们才是挑战者',
+ '我从山中来','妈妈',
+ '错哥 我们虾了','翻了翻了','开了你🐲吗',
+ '请在烟雾中找出大表哥☁️☁️☁️🐷☁️☁️☁️',
+ '╰🦐╯ ╭🦐╮ ╰🦐╯',
+ '你什么冠军？',
+ '谁把槟榔吐我鞋上了？',
+ '谁tm在抽烟啊',
+ '来点动画片看看',
+ '🚬🗿嘬嘬嘬……🚬🗿嘬嘬嘬……🚬🗿',
+ '怎么每次点进你直播间都在玩游戏，不会看会书吗',
+ '别急，有钳！','这都能接？','半场开香槟','这把我奶的','把把起大狙，把把没经济','保枪也是战术','一滴血也是满状态','教练正在热身','这烟里有人！','牛逼','漂！漂！漂！','下一张图：飞机场','发送他们的房子','真他妈菜','傻逼'];
+const voiceClips = new Map([
+ ['👆🤓👇👆🤓👇👆🤓👇', {file:'chaotianmen.mp3'}],
+ ['哈哈哈哈哈', {file:'robot-6.mp3'}],
+ ['哦哦哦哦哦哦', {file:'robot-7.mp3'}],
+ ['这不是外挂！', {file:'no-cheat.mp3'}],
+ ['啊啊啊啊啊', {file:'robot-12.mp3'}],
+ ['扎啤吧你', {file:'robot-15.mp3'}],
+ ['我是冠军他是什么', {file:'winner.mp3'}],
+ ['颗秒！', {file:'robot-26.mp3'}],
+ ['黑子说话！', {file:'robot-29.mp3'}],
+ ['荣荣荣荣荣荣', {file:'robot-34.mp3'}],
+ ['maybe not today maybe not tomorrow but one day i will be a champion', {file:'niko-champion.mp3'}],
+ ['we are falcons', {file:'we-are-falcons.mp3'}],
+ ['空悲切', {file:'robot-38.mp3'}],
+ ['都是铜陵人我原本没想酱味大鸡', {file:'peers.mp3'}],
+ ['喵喵喵喵喵喵', {file:'robot-47.mp3'}],
+ ['遇上我们，你们才是挑战者', {file:'challenger.mp3'}],
+ ['我从山中来', {file:'mountains.mp3'}],
+ ['妈妈', {file:'robot-51.mp3'}],
+ ['lets go！ lets go！', {label:'lets go！ lets go！', file:'kangkang-lets-go.mp3'}],
+ ['kskbl', {label:'康神开播啦', file:'kskbl.mp3'}],
+ ['zdjd', {label:'真的假的', file:'zdjd.mp3'}],
+ ['我能打上海major！', {label:'我能打上海 Major！', file:'shanghai-major.mp3'}]
+]);
+const voicePlayer = new Audio();
+function playQuickVoice(message) {
+ const clip = voiceClips.get(message);
+ if (!clip || voicePlayer.muted || voicePlayer.volume === 0) return;
+ voicePlayer.src = './assets/voices/' + clip.file;
+ voicePlayer.play().catch(error => {
+  if (error.name !== 'AbortError') console.warn('弹幕语音播放失败', error);
+ });
 }
-}
-el('morePhrases').onclick=()=>{phraseOffset=(phraseOffset+6)%phrases.length;showPhrases()};showPhrases();
 for(const [i,b] of [...el('look').children].entries()){const delta=[[.22,0],[0,.15],[0,-.15],[-.22,0]][i];b.onclick=()=>arena?.look(...delta)}
 
 const readPreference=(key,fallback)=>{try{return localStorage.getItem(key)??fallback}catch{return fallback}};
 function savePreference(key,value){try{localStorage.setItem(key,value)}catch{}}
-let danmuEnabled=readPreference('arena.danmu','on')==='on';
-function syncDanmu(){el('danmuToggle').textContent='弹幕 · '+(danmuEnabled?'开':'关');el('danmuToggle').setAttribute('aria-pressed',String(danmuEnabled));if(!danmuEnabled)el('effects').querySelectorAll('.danmu').forEach(n=>n.remove())}
-syncDanmu();el('danmuToggle').onclick=()=>{danmuEnabled=!danmuEnabled;syncDanmu();savePreference('arena.danmu',danmuEnabled?'on':'off')};
-const teamGroups={
- '中国与亚洲':{'TYLOO':'#d2383f','Lynn Vision':'#65bad2','Rare Atom':'#8869e3','The MongolZ':'#b67945','Chinggis Warriors':'#a06745','ATOX':'#e29e3a','NKT':'#cf283c','JiJieHao':'#fc9150'},
- '欧洲与独联体':{'Vitality':'#f7ce25','NAVI':'#ead844','Spirit':'#abb9c8','FaZe':'#e34e55','MOUZ':'#d63655','G2':'#ededec','Falcons':'#2bae73','Astralis':'#ea3943','Ninjas in Pyjamas':'#d7ef42','Fnatic':'#ff901e','Heroic':'#c64449','GamerLegion':'#46b0ec','BIG':'#dddddf','Virtus.pro':'#f38d31','3DMAX':'#e34047','B8':'#ecad35','Aurora':'#47dca2','ENCE':'#e9a653','Eternal Fire':'#3e9cb8','FUT':'#c83f48','1win':'#388aff','Monte':'#53bbef','BetBoom':'#f1c832','PARIVISION':'#59d4c2'},
- '美洲与大洋洲':{'FURIA':'#394351','Liquid':'#294a75','MIBR':'#53a9bf','paiN':'#df374f','Imperial':'#4bad66','Legacy':'#e6c75d','9z':'#905ace','M80':'#cfab61','NRG':'#c6c0e1','Complexity':'#405eb0','Wildcard':'#b53654','FlyQuest':'#589d57'}
+const mouseLookToggle = el('mouseLookToggle');
+let mouseLookEnabled = readPreference('arena.dragLook', 'on') === 'on';
+function syncMouseLook() {
+  arena?.setMouseLook(mouseLookEnabled);
+  mouseLookToggle.querySelector('span').textContent = mouseLookEnabled?'拖动视角':'移动跟随';
+  mouseLookToggle.title=mouseLookEnabled?'按住拖动转头，松开操作界面':'镜头随行进方向平滑转动，鼠标可自由点击界面';
+  mouseLookToggle.setAttribute('aria-pressed', String(mouseLookEnabled));
+}
+mouseLookToggle.hidden = !arena;
+mouseLookToggle.onclick = () => {
+  mouseLookEnabled = !mouseLookEnabled;
+  syncMouseLook();
+  savePreference('arena.dragLook', mouseLookEnabled ? 'on' : 'off');
 };
-const teams={'自由配色':'#ff8038',...Object.assign({},...Object.values(teamGroups))};
+syncMouseLook();
+
+const picker = el('phrasePicker');
+const query = el('phraseQuery');
+const aliases = new Map([
+ ['请在烟雾中找出大表哥☁️☁️☁️🐷☁️☁️☁️', '找猪 karrigan 烟里'],
+ ['╰🦐╯ ╭🦐╮ ╰🦐╯', '虾 跳绳 虾跳舞'],
+ ['你什么冠军？', '什么冠军 uzi'],
+ ['谁把槟榔吐我鞋上了？', '槟郎 鞋子'],
+ ['谁tm在抽烟啊', '吸烟 禁烟'],
+ ['来点动画片看看', '动漫 卡通'],
+ ['🚬🗿嘬嘬嘬……🚬🗿嘬嘬嘬……🚬🗿', '石头人 抽烟 吸烟'],
+ ['怎么每次点进你直播间都在玩游戏，不会看会书吗', '看书 读书 学习'],
+ ['👆🤓👇👆🤓👇👆🤓👇', '康康 朝天门 说唱'],
+ ['kskbl', '康康 康神开播了 cxy'],
+ ['zdjd', 'cxy 表哥'],
+ ['我能打上海major！', 'danking 蛋总 我要打上海'],
+ ['we are falcons', '猎鹰 法尔孔 danking 蛋总'],
+ ['maybe not today maybe not tomorrow but one day i will be a champion', 'niko 尼公子 冠军'],
+ ['都是铜陵人我原本没想酱味大鸡', '康康 同龄人 降维打击'],
+ ['我是冠军他是什么', '康康 老子是冠军'],
+ ['遇上我们，你们才是挑战者', '康康 遇到我们'],
+ ['lets go！ lets go！', '康康'],
+ ['我从山中来', '康康 兰花草'],
+ ['这不是外挂！', 'cxy 表哥']
+]);
+const normalizePhrase = text => text.normalize('NFKC').toLowerCase().replace(/[\s’']/g, '');
+let recent = [];
+try {
+ const saved = JSON.parse(readPreference('arena.recentPhrases', '[]'));
+ if (Array.isArray(saved)) recent = saved.filter(item => phrases.includes(item)).slice(0,12);
+} catch { /* Ignore invalid saved history. */ }
+let phraseOffset = 0;
+let filter = 'all';
+
+function phraseButton(phrase) {
+ const clip = voiceClips.get(phrase);
+ const button = document.createElement('button');
+ button.dataset.phrase = phrase;
+ button.textContent = clip ? '🔊 ' + (clip.label ?? phrase) : phrase;
+ button.title = phrase;
+ button.onclick = () => {
+  send('chat', clip ? {message:phrase, voice:'1'} : {message:phrase});
+  recent = [phrase, ...recent.filter(item => item !== phrase)].slice(0,12);
+  savePreference('arena.recentPhrases', JSON.stringify(recent));
+  if (picker.matches(':popover-open')) picker.hidePopover();
+ };
+ return button;
+}
+
+function showPhrases() {
+ const group = Array.from({length:6}, (_,i) => phrases[(phraseOffset+i) % phrases.length]);
+ el('quickStrip').replaceChildren(...group.map(phraseButton));
+ el('quickStrip').scrollLeft = 0;
+}
+el('morePhrases').onclick = () => {
+ phraseOffset = (phraseOffset + 6) % phrases.length;
+ showPhrases();
+};
+showPhrases();
+
+function renderPicker() {
+ const term = normalizePhrase(query.value);
+ const matches = (filter === 'recent' ? recent : phrases).filter(phrase => {
+  const clip = voiceClips.get(phrase);
+  const kind = !clip ? 'text' : clip.file.startsWith('robot-') ? 'robot' : 'voice';
+  if (filter !== 'all' && filter !== 'recent' && filter !== kind) return false;
+  return [phrase, clip?.label, aliases.get(phrase)].some(text => text && normalizePhrase(text).includes(term));
+ });
+ el('phraseCount').textContent = matches.length + ' 条';
+ const results = el('phraseResults');
+ results.replaceChildren(...matches.map(phraseButton));
+ results.scrollTop = 0;
+ if (!matches.length) {
+  const empty = document.createElement('p');
+  empty.textContent = filter === 'recent' && !recent.length ? '发过的快捷弹幕会在这里显示' : '没有找到，试试其他关键词或切换到全部';
+  results.append(empty);
+ }
+}
+function selectFilter(value) {
+ filter = value;
+ for (const button of el('phraseFilters').querySelectorAll('button')) {
+  button.setAttribute('aria-pressed', String(button.dataset.filter === filter));
+ }
+ renderPicker();
+}
+el('phraseFilters').onclick = event => {
+ if (event.target.dataset.filter) selectFilter(event.target.dataset.filter);
+};
+picker.addEventListener('beforetoggle', event => {
+ if (event.newState === 'open') {
+  query.value = '';
+  selectFilter('all');
+ }
+});
+query.oninput = renderPicker;
+query.onkeydown = event => {
+ if (event.key === 'Enter' && !event.isComposing && !event.repeat && query.value.trim()) {
+  event.preventDefault();
+  el('phraseResults').querySelector('button')?.click();
+ }
+};
+
+const volumeSlider = el('voiceVolume');
+volumeSlider.value = readPreference('arena.voiceVolume','60');
+voicePlayer.muted = readPreference('arena.voiceMuted','off') === 'on';
+function syncVoiceControls() {
+ voicePlayer.volume = volumeSlider.valueAsNumber / 100;
+ el('voiceLevel').value = volumeSlider.value + '%';
+ el('voiceMute').textContent = voicePlayer.muted ? '取消语音静音' : '语音静音';
+ el('voiceMute').setAttribute('aria-pressed',String(voicePlayer.muted));
+}
+syncVoiceControls();
+volumeSlider.oninput = () => {
+ syncVoiceControls();
+ savePreference('arena.voiceVolume',volumeSlider.value);
+};
+el('voiceMute').onclick = () => {
+ voicePlayer.muted = !voicePlayer.muted;
+ if (voicePlayer.muted) voicePlayer.pause();
+ syncVoiceControls();
+ savePreference('arena.voiceMuted',voicePlayer.muted ? 'on' : 'off');
+};
+for (const [id, property] of [['danmuRange', '--danmu-range'], ['danmuSize', '--danmu-size']]) {
+ const select = el(id);
+ const key = 'arena.' + id;
+ const saved = readPreference(key, select.value);
+ if (Array.from(select.options).some(option => option.value === saved)) select.value = saved;
+ const apply = () => el('danmuLayer').style.setProperty(property, select.value);
+ apply();
+ select.addEventListener('change', () => { apply(); savePreference(key, select.value); });
+}
+const fadeSlider=el('danmuFade');
+const storedFade=Number(readPreference('arena.danmuTransparency','30'));
+if(Number.isFinite(storedFade)&&storedFade>=0&&storedFade<=100)fadeSlider.value=storedFade;
+function applyDanmuFade(){
+ const percent=fadeSlider.valueAsNumber;
+ el('effects').style.setProperty('--danmu-opacity',String(1-percent/100));
+ el('danmuFadeValue').value=percent+'%';
+ fadeSlider.setAttribute('aria-valuetext',percent+'% 透明');
+}
+applyDanmuFade();
+fadeSlider.addEventListener('input',applyDanmuFade);
+fadeSlider.addEventListener('change',()=>savePreference('arena.danmuTransparency',fadeSlider.value));
+let danmuEnabled=readPreference('arena.danmu','on')==='on';
+function syncDanmu(){el('danmuToggle').title='弹幕 · '+(danmuEnabled?'开':'关');el('danmuToggle').setAttribute('aria-pressed',String(danmuEnabled));if(!danmuEnabled)el('effects').querySelectorAll('.danmu').forEach(n=>n.remove())}
+syncDanmu();el('danmuToggle').onclick=()=>{danmuEnabled=!danmuEnabled;syncDanmu();savePreference('arena.danmu',danmuEnabled?'on':'off')};
 el('team').add(new Option('自由配色','自由配色'));
 for(const [region,entries] of Object.entries(teamGroups)){
  const group=document.createElement('optgroup');group.label=region;
@@ -55,59 +304,154 @@ for(const [region,entries] of Object.entries(teamGroups)){
 }
 // ===== 角色外观（6号 · 角色编辑；数据格式供 2号 人物模型读取） =====
 // window.ARENA_APPEARANCE = {
-//   faction:'ct'|'t', team:'自由配色'|队伍名, jerseyColor:'#rrggbb',
+//   gender:'male'|'female', style:角色模板, team:'自由配色'|队伍名, jerseyColor:'#rrggbb',
 //   hair:'none'|'buzz'|'short'|'long'|'spiky', hairColor:'#rrggbb',
 //   hat:'none'|'cap'|'beanie'|'bucket', backName:'≤8字符'
 // }
 const APPEARANCE_KEY='arena.appearance';
-let preview,currentSeat=Number(seat.value),statsStarted=false;
-let appearance={faction:readPreference('arena.faction','ct')==='t'?'t':'ct',team:readPreference('arena.team','自由配色'),jerseyColor:readPreference('arena.jersey',teams['自由配色']),hair:'none',hairColor:'#1a1a1a',hat:'none',backName:''};
+let preview,statsStarted=false;
+let appearance={gender:'male',style:'fan',team:readPreference('arena.team','自由配色'),jerseyColor:readPreference('arena.jersey',teams['自由配色']),hair:'short',hairColor:'#1a1a1a',hat:'none',backName:''};
 if(!Object.hasOwn(teams,appearance.team))appearance.team='自由配色';
 if(!/^#[0-9a-f]{6}$/i.test(appearance.jerseyColor))appearance.jerseyColor=teams[appearance.team];
 try{const saved=JSON.parse(localStorage.getItem(APPEARANCE_KEY)||'null');if(saved&&typeof saved==='object')appearance={...appearance,...saved}}catch{}
-function saveAppearance(){try{localStorage.setItem(APPEARANCE_KEY,JSON.stringify(appearance))}catch{};window.ARENA_APPEARANCE={...appearance}}
+Object.assign(appearance,avatarOptions(appearance));
+appearance.gender=appearance.gender==='female'?'female':'male';
+if(!Object.hasOwn(teams,appearance.team))appearance.team='自由配色';
+if(!/^#[0-9a-f]{6}$/i.test(appearance.jerseyColor))appearance.jerseyColor=teams[appearance.team];
+appearance.hair=['none','buzz','short','long','spiky'].includes(appearance.hair)?appearance.hair:'short';
+appearance.hairColor=/^#[0-9a-f]{6}$/i.test(appearance.hairColor)?appearance.hairColor:'#1a1a1a';
+appearance.hat=['none','cap','beanie','bucket'].includes(appearance.hat)?appearance.hat:'none';
+appearance.backName=String(appearance.backName||'').slice(0,8);
+let appearanceSaveFrame=0;
+function persistAppearance(){try{localStorage.setItem(APPEARANCE_KEY,JSON.stringify(appearance))}catch{}}
+function saveAppearance(){
+ window.ARENA_APPEARANCE={...appearance};
+ if(!appearanceSaveFrame)appearanceSaveFrame=requestAnimationFrame(()=>{appearanceSaveFrame=0;persistAppearance()});
+}
+window.addEventListener('pagehide',persistAppearance);
 function applyAppearance(){
- arena?.setTeam?.(currentSeat,appearance.team);preview?.setTeam?.(appearance.team);
- arena?.setFaction?.(currentSeat,appearance.faction);preview?.setFaction?.(appearance.faction);
- arena?.setJersey?.(currentSeat,appearance.jerseyColor);preview?.setColor(appearance.jerseyColor);
+ const kit=teamKit(appearance.team);
+ el('outfit').options[0].textContent=kit.sport==='basketball'?'无袖比赛球衣':kit.team==='T1'?'战队比赛夹克':'短袖比赛球衣';
+ el('teamPanel').dataset.style=appearance.style;
+ document.querySelectorAll('.fan-style-card').forEach(card=>card.classList.toggle('active',card.dataset.style===appearance.style));
+ const fixed=hasFixedAppearance(appearance.style);
+ document.querySelector('.avatar-tabs').hidden=fixed;
+ if(fixed&&el('avatar-style').hidden)selectEditorView('style');
+ venueControls?.appearanceChanged();
  preview?.setAppearance?.(appearance);
- el('backNameTag').textContent=appearance.backName||'背名未设置';
  saveAppearance();
 }
-el('faction').value=appearance.faction;el('team').value=appearance.team;el('jerseyColor').value=appearance.jerseyColor;
+el('gender').value=appearance.gender;el('team').value=appearance.team;el('jerseyColor').value=appearance.jerseyColor;
 el('hair').value=appearance.hair;el('hairColor').value=appearance.hairColor;el('hat').value=appearance.hat;el('backName').value=appearance.backName;
-el('faction').onchange=()=>{appearance.faction=el('faction').value;applyAppearance()};
+el('gender').onchange=()=>{appearance.gender=el('gender').value;applyAppearance()};
 el('team').onchange=()=>{appearance.team=el('team').value;appearance.jerseyColor=teams[el('team').value];el('jerseyColor').value=appearance.jerseyColor;applyAppearance()};
 el('jerseyColor').oninput=()=>{appearance.jerseyColor=el('jerseyColor').value;applyAppearance()};
 el('hair').onchange=()=>{appearance.hair=el('hair').value;applyAppearance()};
 el('hairColor').oninput=()=>{appearance.hairColor=el('hairColor').value;applyAppearance()};
 el('hat').onchange=()=>{appearance.hat=el('hat').value;applyAppearance()};
 el('backName').oninput=()=>{appearance.backName=el('backName').value.slice(0,8);applyAppearance()};
-seat.onchange=()=>{setWalking(false);arena?.setTeam?.(currentSeat,null);arena?.setFaction?.(currentSeat,null);arena?.setJersey?.(currentSeat,null);currentSeat=Number(seat.value);arena?.seat(currentSeat);applyAppearance()};
+for(const card of document.querySelectorAll('.fan-style-card'))card.onclick=()=>{appearance.style=card.dataset.style;applyAppearance()};
+el('previewTurn').onclick=()=>preview?.turn();
+el('outfit').value=appearance.outfit;
+el('outfit').onchange=()=>{
+ appearance.outfit=el('outfit').value;
+ applyAppearance();
+};
+const faceInputs=new Map();
+for(const [key,title] of Object.entries(faceFields)){
+ const label=document.createElement('label');
+ const name=document.createElement('span');
+ const input=document.createElement('input');
+ const output=document.createElement('output');
+ name.textContent=title;
+ input.type='range';
+ input.min=-100;
+ input.max=100;
+ input.value=appearance[key];
+ output.value=input.value;
+ input.oninput=()=>{
+  appearance[key]=faceValue(input.value);
+  output.value=input.value;
+  applyAppearance();
+ };
+ label.append(name,input,output);
+ el('faceControls').append(label);
+ faceInputs.set(key,{input,output});
+}
+el('resetFace').onclick=()=>{
+ for(const [key,{input,output}] of faceInputs){
+  appearance[key]=0;
+  input.value=output.value='0';
+ }
+ applyAppearance();
+};
+const editorTabs=[...document.querySelectorAll('[data-editor-view]')];
+function selectEditorView(view){
+ for(const item of editorTabs){
+  const selected=item.dataset.editorView===view;
+  item.setAttribute('aria-pressed',String(selected));
+  el('avatar-'+item.dataset.editorView).hidden=!selected;
+ }
+ preview?.view(view==='face');
+}
+for(const tab of editorTabs)tab.onclick=()=>selectEditorView(tab.dataset.editorView);
+for(const button of document.querySelectorAll('[data-preview-action]')){
+ button.onclick=()=>{
+  if(!preview)return;
+  const action=button.dataset.previewAction;
+  if(action==='smoke')crowd.prepare();
+  preview.play(action,action==='smoke'?crowd.exhale:undefined);
+  if(action==='gas')crowd.puff(gasCue);
+ };
+}
+let activeSourceKey;
+function connectRoomSource(source) {
+ if(!source.platform || !source.roomId)return;
+ const key=source.platform+':'+source.roomId;
+ if(key===activeSourceKey)return;
+ activeSourceKey=key;
+ media.openRoom(source.platform,source.roomId);
+}
+function rememberRoomSelection(selection) {
+ if(!window.ARENA_ENTRY)return;
+ window.ARENA_ENTRY={...window.ARENA_ENTRY,...selection};
+ companion.enter(window.ARENA_ENTRY);
+ try{history.replaceState(null,'','#'+new URLSearchParams(window.ARENA_ENTRY))}catch{}
+}
+const hub=initFanHub({arena,companion,crowd,controls:()=>venueControls,
+ join(entry){if(!parseRoomEntry(entry))return;el('exitArena').click();enterArena(entry);},
+ equip(key,value){appearance[key]=value;applyAppearance();}
+});
+venueControls=initVenueControls({arena,hub,getAppearance:()=>({...appearance,jersey:appearance.jerseyColor}),receive,onSource:connectRoomSource,onSelection:rememberRoomSelection,clearRoomActivity(){
+ el('messages').replaceChildren();el('danmuLayer').replaceChildren();el('effects').querySelectorAll('.reaction-effect').forEach(node=>node.remove());smoke.stop();crowd.clear();voicePlayer.pause();
+}});
 applyAppearance();
-const panels={settings:'panel',chatToggle:'chatPanel',teamToggle:'teamPanel',statsToggle:'statsPanel'};
+const panels={fanToggle:"fanPanel",companionToggle:'companionPanel',settings:'panel',chatToggle:'chatPanel',teamToggle:'teamPanel',statsToggle:'statsPanel',gamesToggle:'gamesPanel'};
 for(const [button,panel] of Object.entries(panels))el(button).onclick=()=>{
  const open=el(panel).hidden;
  for(const name of Object.values(panels))el(name).hidden=true;
  el(panel).hidden=!open;
  if(open&&panel==='chatPanel')el('msg').focus();
- if(open&&panel==='teamPanel'&&!preview){preview=venue.initJerseyPreview?.(el('jerseyPreview'));preview?.setTeam?.(appearance.team);preview?.setFaction?.(appearance.faction);preview?.setColor(appearance.jerseyColor);preview?.setAppearance?.(appearance)}
+ if(open&&panel==='teamPanel'&&!preview){preview=venue.initJerseyPreview?.(el('jerseyPreview'));preview?.setAppearance?.(appearance)}
  if(open&&panel==='statsPanel'&&!statsStarted){statsStarted=true;import('./stats.js').then(m=>m.initStats(el('stats'))).catch(()=>{statsStarted=false;el('stats').textContent='数据面板暂时无法加载，请关闭后重试。'})}
 };
-for(const close of document.querySelectorAll('.dismiss,#close,#chatClose'))close.onclick=()=>close.closest('aside').hidden=true;
-
-let walking=false;
-function setWalking(value){
- walking=Boolean(value&&arena);arena?.walk(walking);el('walkToggle').textContent=walking?'回座观赛':'起身走动';el('walkToggle').setAttribute('aria-pressed',String(walking));el('walkTools').hidden=!walking;
-}
-el('walkToggle').onclick=()=>setWalking(!walking);
-for(const button of el('walkTools').querySelectorAll('button')){
- let timer;
- const stop=()=>{clearInterval(timer);timer=null};
- button.onpointerdown=e=>{button.setPointerCapture(e.pointerId);arena?.step(button.dataset.step);timer=setInterval(()=>arena?.step(button.dataset.step),140)};
- button.onpointerup=button.onpointercancel=button.onlostpointercapture=stop;
- button.onclick=e=>{if(!e.detail)arena?.step(button.dataset.step)};
-}
+const watch=initWatch({
+ media,arena,
+ onFocus(enabled){
+   syncSceneVisibility();
+   crowd.mute(enabled||muted);
+   if(enabled){
+     voicePlayer.pause();el('danmuLayer').replaceChildren();
+     window.speechSynthesis?.cancel();
+   }
+ }
+});
+function closePanel(panel){panel.hidden=true;panel.classList.remove('over-home')}
+for(const close of document.querySelectorAll('.dismiss,#close,#chatClose'))close.onclick=()=>closePanel(close.closest('aside'));
+document.addEventListener('pointerdown',event=>{
+ if(!event.target.closest('#stage'))return;
+ for(const name of Object.values(panels))closePanel(el(name));
+});
 
 // ===== 首页入口（登录前） =====
 // 进房参数约定（5号 · 联机同学按此接口实现）：
@@ -118,22 +462,42 @@ for(const button of el('walkTools').querySelectorAll('button')){
 //   roomId:'660000',                   // 直播间号
 // }
 const PLATFORM_NAMES={huya:'虎牙',bili:'哔哩哔哩',douyin:'抖音',douyu:'斗鱼'};
-function enterArena(entry){
+function enterArena(value){
+ const entry=parseRoomEntry(value);
+ if(!entry)return;
  window.ARENA_ENTRY=entry;
- try{history.replaceState(null,'','#'+new URLSearchParams(entry))}catch{}
+ activeSourceKey=undefined;
+ venueControls.enter(entry);
  el('home').hidden=true;
  el('teamPanel').hidden=true;el('teamPanel').classList.remove('over-home');
  el('statsPanel').hidden=true;el('statsPanel').classList.remove('over-home');
  const tag=entry.mode==='host'?'好友房 · 房主':entry.mode==='guest'?('好友房 · '+entry.room):'公共厅';
  el('presence').textContent=tag+(entry.platform?(' · '+(PLATFORM_NAMES[entry.platform]||entry.platform)+' '+entry.roomId):'');
- if(entry.mode==='public'&&entry.platform&&entry.roomId){media.setSource(entry.platform,entry.roomId);media.play()}
+ connectRoomSource(entry);
+ if(entry.mode==='host')showRoomCode(entry.room);
+ arena?.enter();
 }
+el('exitArena').onclick=()=>{
+ watch.close();
+ delete window.ARENA_ENTRY;
+ companion.clear();
+ venueControls.leave();
+ media.stop();activeSourceKey=undefined;
+ for(const id of Object.values(panels))closePanel(el(id));
+ for(const popover of document.querySelectorAll(':popover-open'))popover.hidePopover();
+ el('roomCodeBar')?.remove();el('castFeedback')?.remove();
+ el('home').hidden=false;
+ try{history.replaceState(null,'',location.pathname+location.search)}catch{}
+ el('home').scrollTop=0;
+ document.querySelector('.home-panel:not([hidden]) input')?.focus({preventScroll:true});
+};
 // 首页导航：直接打开面板（显示在首页之上）
 function openPanelFromHome(panelId){
+ for(const id of Object.values(panels)){el(id).hidden=true;el(id).classList.remove('over-home')}
  const panel=el(panelId);
  panel.classList.add('over-home');panel.hidden=false;
  if(panelId==='teamPanel'){
-  if(!preview){preview=venue.initJerseyPreview?.(el('jerseyPreview'));preview?.setTeam?.(appearance.team);preview?.setFaction?.(appearance.faction);preview?.setColor(appearance.jerseyColor);preview?.setAppearance?.(appearance)}
+  if(!preview){preview=venue.initJerseyPreview?.(el('jerseyPreview'));preview?.setAppearance?.(appearance)}
   applyAppearance();
  }else if(panelId==='statsPanel'){
   if(!statsStarted){statsStarted=true;import('./stats.js').then(m=>m.initStats(el('stats'))).catch(()=>{statsStarted=false;el('stats').textContent='数据面板暂时无法加载。'})}
@@ -149,28 +513,49 @@ for(const tab of homeTabs){
   document.querySelectorAll('.home-panel').forEach(p=>p.hidden=p.dataset.panel!==tab.dataset.tab);
  };
 }
-// 抖音/斗鱼进厅需投屏的提示
-function addPlatformHint(selectId){
- const select=el(selectId);if(!select)return;
+function entryError(input,message){
+ const error=el(input.id+'Error');
+ if(!error)return;
+ input.setAttribute('aria-invalid',String(!!message));
+ error.hidden=!message;
+ error.textContent=message;
+ if(message)input.focus();
+}
+for(const input of document.querySelectorAll('.home-panel input')){
+ const error=document.createElement('small');
+ error.id=input.id+'Error';error.className='entry-error';error.hidden=true;
+ error.setAttribute('role','alert');input.setAttribute('aria-describedby',error.id);
+ input.after(error);
+ input.addEventListener('input',()=>entryError(input,''));
+}
+for(const mode of ['public','host']){
+ const select=el(mode+'Platform'),input=el(mode+'RoomId');
  const hint=document.createElement('small');
- hint.className='panel-hint';hint.hidden=true;
- hint.textContent='抖音 / 斗鱼进厅后需按引导投屏到银幕';
+ hint.className='panel-hint';
+ hint.textContent='进房后打开官方直播间，选择该标签页投屏。';
  select.closest('label').after(hint);
- const update=()=>hint.hidden=!['douyin','douyu'].includes(select.value);
+ const update=()=>{
+  hint.hidden=!['douyin','douyu'].includes(select.value);
+  input.placeholder=sourceHint(select.value);
+  entryError(input,'');
+ };
+ input.addEventListener('input',()=>{
+  const kind=livePlatform(input.value);
+  if(kind&&kind!==select.value){select.value=kind;update();}
+ });
  select.addEventListener('change',update);update();
 }
-addPlatformHint('publicPlatform');addPlatformHint('hostPlatform');
 // Esc 关闭面板
 document.addEventListener('keydown',e=>{
- if(e.key!=='Escape')return;
+ if(e.defaultPrevented||e.key!=='Escape'||document.querySelector(':popover-open')||el('seatMap').open)return;
  const open=[...document.querySelectorAll('aside:not([hidden])')].pop();
- if(open){open.hidden=true;open.classList.remove('over-home')}
+ if(open)closePanel(open);
+ else if(document.body.classList.contains('seat-cinema'))el('walkToggle').click();
 });
 function showRoomCode(room){
  let bar=document.getElementById('roomCodeBar');
  if(!bar){
   bar=document.createElement('div');bar.id='roomCodeBar';
-  bar.style.cssText='position:fixed;top:72px;left:50%;transform:translateX(-50%);z-index:60;display:flex;align-items:center;gap:12px;padding:12px 18px;background:#20283a;color:white;border:1px solid #61718e;border-radius:10px;font-size:14px';
   document.body.append(bar);
  }
  bar.replaceChildren();
@@ -180,27 +565,38 @@ function showRoomCode(room){
  btn.onclick=async()=>{try{await navigator.clipboard.writeText(room);btn.textContent='已复制'}catch{btn.textContent='复制失败'}};bar.append(btn);
  const close=document.createElement('button');close.textContent='关闭';close.onclick=()=>bar.remove();bar.append(close);
 }
-el('hostCreate').onclick=()=>{
- const platform=el('hostPlatform').value,roomId=el('hostRoomId').value.trim();
- if(!roomId){alert('请填写直播间号');return}
- const room=(crypto.randomUUID?.()||Math.random().toString(36)).slice(0,6).toUpperCase();
- enterArena({mode:'host',room,platform,roomId});
- showRoomCode(room);
-};
+function joinLive(mode,focused=false){
+ const platform=el(mode+'Platform').value,input=el(mode+'RoomId');
+ const roomId=normalizeLiveRoom(platform,input.value);
+ if(!roomId){
+  entryError(input,input.value.trim()?'请检查房间号或所选平台的官方直播间链接。':'先输入房间号，或粘贴官方直播间链接。');
+  return;
+ }
+ const entry={mode,platform,roomId};
+ if(mode==='host')entry.room=Array.from(crypto.getRandomValues(new Uint8Array(3)),n=>n.toString(16).padStart(2,'0')).join('').toUpperCase();
+ enterArena(entry);
+ if(focused)watch.open();
+}
+el('hostCreate').onclick=()=>joinLive('host');
+el('publicEnter').onclick=()=>joinLive('public');
+el('directWatch').onclick=()=>joinLive('public',true);
 el('guestJoin').onclick=()=>{
- const room=el('inviteCode').value.trim().toUpperCase();
- if(!/^[A-Z0-9]{4,16}$/.test(room)){alert('邀请码格式不对：4–16 位字母或数字');return}
+ const input=el('inviteCode'),room=input.value.trim().toUpperCase();
+ if(!/^[A-Z0-9]{4,16}$/.test(room)){entryError(input,'邀请码应为 4–16 位字母或数字。');return;}
  enterArena({mode:'guest',room});
 };
-el('publicEnter').onclick=()=>{
- const platform=el('publicPlatform').value,roomId=el('publicRoomId').value.trim();
- if(!roomId){alert('请填写直播间号');return}
- enterArena({mode:'public',platform,roomId});
-};
 // Enter 键提交
-el('hostRoomId').addEventListener('keydown',e=>{if(e.key==='Enter')el('hostCreate').click()});
-el('inviteCode').addEventListener('keydown',e=>{if(e.key==='Enter')el('guestJoin').click()});
-el('publicRoomId').addEventListener('keydown',e=>{if(e.key==='Enter')el('publicEnter').click()});
+el('hostRoomId').addEventListener('keydown',e=>{if(!e.isComposing&&e.key==='Enter')el('hostCreate').click()});
+el('inviteCode').addEventListener('keydown',e=>{if(!e.isComposing&&e.key==='Enter')el('guestJoin').click()});
+el('publicRoomId').addEventListener('keydown',e=>{if(!e.isComposing&&e.key==='Enter')el('publicEnter').click()});
+
+function restoreRoomLink(){
+ if(el('home').hidden)return;
+ const restored=parseRoomEntry(Object.fromEntries(new URLSearchParams(location.hash.slice(1))));
+ if(restored)enterArena(restored);
+}
+restoreRoomLink();
+window.addEventListener('hashchange',restoreRoomLink);
 
 // ===== 首页 · 近期赛事预告 =====
 // 电竞（CS2/无畏契约/英雄联盟）暂无免费实时 API，手动维护；体育赛事从 TheSportsDB 实时拉取。
@@ -209,13 +605,14 @@ const ESPORTS=[
  {cat:'CS2',cls:'cs2',time:'20:00',date:'今晚',event:'PGL 新加坡 Major',left:'G2',right:'Ninjas in Pyjamas',platform:'虎牙'},
  {cat:'无畏契约',cls:'val',time:'21:30',date:'今晚',event:'VCT 大师赛',left:'EDG',right:'Paper Rex',platform:'哔哩哔哩'},
  {cat:'英雄联盟',cls:'lol',time:'19:00',date:'今晚',event:'LPL 春季赛',left:'BLG',right:'TES',platform:'哔哩哔哩'}
-];
-const SPORTS_FALLBACK=[{cat:'体育',cls:'sports',time:'22:00',date:'今晚',event:'英超第 20 轮',left:'阿森纳',right:'切尔西',platform:'斗鱼'}];
+].map(item=>({...item,example:true}));
+const SPORTS_FALLBACK=[{example:true,cat:'足球',cls:'sports',time:'22:00',date:'今晚',event:'英超第 20 轮',left:'阿森纳',right:'切尔西',platform:'斗鱼'}];
 const SPORT_CN={Baseball:'棒球',Soccer:'足球',Basketball:'篮球','American Football':'美式橄榄球','Ice Hockey':'冰球',Motorsport:'赛车',Tennis:'网球',Rugby:'橄榄球',Cricket:'板球','Australian Football':'澳式橄榄球'};
 // TheSportsDB 免费测试 key='123'；正式接入请替换为自己的 key：https://www.thesportsdb.com/pricing
 const THESPORTSDB_KEY='123';
 function makeSchedCard(m){
- const card=document.createElement('div');card.className='sched-card';
+ const card=document.createElement('button');card.type='button';card.className='sched-card';
+ card.setAttribute('aria-haspopup','dialog');card.onclick=()=>previewFixture(m);
  const top=document.createElement('div');top.className='sched-top';
  const cat=document.createElement('span');cat.className='sched-cat '+m.cls;cat.textContent=m.cat;
  const time=document.createElement('span');time.className='sched-time';time.textContent=m.time;
@@ -226,11 +623,11 @@ function makeSchedCard(m){
  const vs=document.createElement('span');vs.textContent='vs';
  const r=document.createElement('b');r.textContent=m.right;
  match.append(l,vs,r);
- const date=document.createElement('div');date.className='sched-date';date.textContent=m.platform?(m.date+' · '+m.platform):m.date;
+ const date=document.createElement('div');date.className='sched-date';date.textContent=[m.date,m.platform,m.example?'示例':''].filter(Boolean).join(' · ');
  card.append(top,ev,match,date);
  return card;
 }
-function renderScheduleItems(items){const grid=el('homeSchedule');if(grid)grid.replaceChildren(...items.map(makeSchedCard))}
+function renderScheduleItems(items){companion.setFixtures(items);const grid=el('homeSchedule');if(grid)grid.replaceChildren(...items.map(makeSchedCard))}
 async function fetchTodaySports(){
  const d=new Date().toISOString().slice(0,10);
  try{
@@ -238,11 +635,18 @@ async function fetchTodaySports(){
   if(!r.ok)return null;
   const data=await r.json();
   if(!data?.events?.length)return null;
-  return data.events.slice(0,8).map(ev=>({
+  return data.events.filter(ev=>ev.strHomeTeam&&ev.strAwayTeam).slice(0,8).map(ev=>{
+   const ts=Date.parse((ev.dateEvent||'')+'T'+(ev.strTime||'').slice(0,8)+'Z');
+   const score=[ev.intHomeScore,ev.intAwayScore];
+   return {
+   id:ev.idEvent,day:ev.dateEvent||d,status:ev.strStatus,
+   score:!/^NS|not started/i.test(ev.strStatus||'')&&score.every(n=>/^\d+$/.test(String(n)))?score.map(Number):null,
    cat:SPORT_CN[ev.strSport]||ev.strSport||'体育',cls:'sports',
-   time:(ev.strTime||'').slice(0,5)||'—',date:'今天',
+   time:ts?new Date(ts).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',hour12:false}):(ev.strTime||'').slice(0,5)||'—',
+   date:ts?relDate(ts):'今天',
    event:ev.strLeague||'体育赛事',left:ev.strHomeTeam||'主队',right:ev.strAwayTeam||'客队',platform:'直播'
-  }));
+   };
+  });
  }catch(e){return null}
 }
 // Liquipedia 各游戏的子域名与分类
@@ -265,7 +669,7 @@ async function fetchLiquipedia(game){
    if(teams.length<2)continue;
    const tourA=card.querySelector('a[href*="#Results"]');
    const event=tourA?tourA.title.replace(/#Results$/,'').split('/').slice(0,2).join(' '):'实时赛程';
-   out.push({cat:g.cat,cls:g.cls,time,date:relDate(ts),event,left:teams[0],right:teams[1],platform:'直播'});
+   out.push({cat:g.cat,cls:g.cls,time,date:relDate(ts),event,left:teams[0],right:teams[1],platform:'直播',ts});
    if(out.length>=2)break;
   }
   return out;
@@ -281,5 +685,5 @@ async function fetchLiquipedia(game){
  const items=[...(esports.length?esports:ESPORTS),...sportsItems];
  renderScheduleItems(items);
  const live=(sports&&sports.length)||esports.length;
- if(tag)tag.textContent=live?'直播预告 · 实时数据':'直播预告 · 示例数据';
+ if(tag)tag.textContent=live?'直播预告 · 首页赛程':'直播预告 · 示例数据';
 })();

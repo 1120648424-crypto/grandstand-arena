@@ -1,0 +1,140 @@
+/* Primary viewing controls */
+#streamTools { display:flex;align-items:center;gap:3px }
+.arena-header #watchNow { background:var(--accent);color:#17130f;font-weight:800;padding:0 13px }
+.arena-header #watchNow:hover:enabled { background:#ffad79;color:#17130f }
+.arena-header #watchNow:disabled { opacity:.52 }
+body.playing #streamTools { display:none }
+@media(max-width:1200px){
+  .arena-header #sourceSwitch { width:34px;padding:0 }
+  #sourceSwitch span { display:none }
+}
+@media(max-width:1050px) and (min-width:980px), (max-width:849px){
+  .arena-header #castNow span,.arena-header #fanToggle span,.arena-header #companionToggle span { display:none }
+  .arena-header :is(#castNow,#fanToggle,#companionToggle) { width:36px;padding:0 }
+}
+@media(max-width:480px){
+  .arena-header :is(#watchNow,#sourceSwitch) { padding:0;width:34px;height:34px }
+  #watchNow span { display:none }
+}
+@media(max-width:380px){
+  .arena-header #sourceSwitch { display:none }
+  .arena-header :is(#castNow,#fanToggle,#companionToggle) { width:30px }
+}
+/* The same native media surface is used in the venue, seat and focused view. */
+.media-live { display:block;width:100%;height:100%;border:0;object-fit:contain;background:#040508;pointer-events:auto }
+.media-slate { width:100%;height:100%;display:flex;flex-direction:column;justify-content:center;align-items:center;
+  background:radial-gradient(ellipse at 50% 110%,#223851,transparent 70%),linear-gradient(120deg,#141e2f,#080d17);
+  color:#f4f7fc;text-align:center;gap:1em;font:600 24px system-ui;padding:4%;overflow:auto }
+.media-slate small { font-size:.8em;letter-spacing:.22em;color:var(--accent) }
+.media-slate strong { font-size:2.25em;letter-spacing:-.03em;overflow-wrap:anywhere;max-width:100% }
+.media-slate p { margin:0;color:#becbe0;font-size:.98em;font-weight:450;line-height:1.55 }
+.media-slate div { display:flex;justify-content:center;align-items:center;gap:.62em;flex-wrap:wrap }
+.media-slate :is(button,a) { display:inline-flex;align-items:center;justify-content:center;border-radius:.48em;
+ padding:.55em .98em;line-height:1.5;font:inherit;background:#263447;border:1px solid #4c5c70;color:white;text-decoration:none }
+.media-slate div>:first-child { color:#17130f;background:var(--accent);border-color:var(--accent) }
+.media-slate :is(button,a):hover { filter:brightness(1.14) }
+:is(.seat-cinema,.watch-focus) .media-slate { font-size:clamp(14px,2.1vw,21px) }
+:is(.seat-cinema,.watch-focus) .media-slate strong { font-size:clamp(23px,5vw,54px) }
+body.watch-focus #stage { position:fixed;inset:0!important;z-index:48;background:#040508 }
+.watch-focus .arena-screen-layer { width:100%!important;height:100%!important;transform:none!important }
+.watch-focus :is(.screen-viewport,.screen-camera,#screen) { width:100%!important;height:100%!important;
+  transform:none!important;transform-style:flat!important;perspective:none!important }
+.watch-focus #screen { position:absolute!important;inset:0!important }
+.watch-focus #stage>canvas,.watch-focus #playBall,.watch-focus :is(.arena-header,.arena-footer,#seatCat,#fanLights,#fanToast,#effects,#fanScore,#gameHud,#walking,#roomCodeBar) { display:none!important }
+#watchBar[hidden],#watchReveal[hidden],#watchBar [hidden],#sources [hidden] { display:none!important }
+#watchBar { position:fixed;z-index:51;top:0;left:0;width:100%;padding:calc(10px + env(safe-area-inset-top)) var(--gutter) 25px;display:flex;align-items:center;gap:9px;
+ background:linear-gradient(#060911ea,#0609119e 62%,transparent);color:white;pointer-events:none;transition:opacity .2s,transform .2s }
+#watchBar :is(button,a) { text-decoration:none;box-sizing:border-box; display:inline-flex;pointer-events:auto;align-items:center;gap:7px;background:#101823c9;
+  color:white;white-space:nowrap;border:1px solid #ffffff24;border-radius:10px;height:38px;padding:0 12px;font:600 14px system-ui }
+#watchBar :is(button,a):is(:hover,:focus-visible) { background:#334053 }
+#watchBar[data-away] { opacity:0;transform:translateY(-100%);visibility:hidden }
+#watchBar #watchSource { min-width:0;max-width:min(45vw,380px) }
+#watchName { text-overflow:ellipsis;overflow:hidden;white-space:nowrap }
+#watchStatus { color:#d6dfed;font:500 13px system-ui;white-space:nowrap;margin-right:auto;text-shadow:0 2px 4px black }
+#watchSource i { background:#f5bc74;flex:none;width:7px;height:7px;border-radius:50% }
+#watchBar:is([data-state="正在播放"],[data-state="正在投屏"]) #watchSource i { background:var(--mint) }
+#watchBar[data-state="官方播放器"] #watchSource i { background:#89baff }
+#watchBar #jumpLive { color:var(--mint) }
+#watchReveal { position:fixed;top:env(safe-area-inset-top);left:50%;transform:translateX(-50%);width:86px;height:26px;
+  border:0;background:transparent;z-index:50;display:grid;place-items:center;padding:0 }
+#watchReveal i { display:block;width:38px;height:4px;border-radius:4px;background:#fff8;box-shadow:0 1px 3px #0008 }
+#watchBar:not([data-away])+#watchReveal { visibility:hidden }
+@media(max-width:750px){
+  #watchBar { gap:5px }
+  #watchBar :is(button,a) { padding:0 8px }
+  #watchBar #watchSource { margin-right:auto;max-width:54vw }
+  #watchStatus,#watchBar :is(#watchBack,#watchFull,#watchRetry) span { display:none }
+  #watchBar #jumpLive { font-size:12px;padding:0 5px }
+}
+@media(prefers-reduced-motion:reduce){#watchBar{transition:none}}
+/* Source panel */
+aside#panel { padding:20px;border-radius:18px;border:1px solid #3c495e;background:#101824;box-shadow:0 16px 48px #04071180;
+  overscroll-behavior:contain;scrollbar-width:thin }
+body.watch-focus aside#panel { z-index:55;max-height:calc(100dvh - 80px);top:64px }
+aside#panel h2 #close { font-size:23px;line-height:1;padding:4px 8px }
+#sources { display:grid;gap:14px;font-size:14px }
+#sources :is(button,a,input,select) { font:inherit;border-radius:9px }
+#sources :is(button,a) { display:inline-flex;align-items:center;justify-content:center;padding:9px 12px;
+  color:var(--ink);background:#243146;border:1px solid #3b4b62;text-decoration:none;font-weight:650 }
+#sources button.primary { background:var(--accent);border:0;color:#161413;font-weight:800;min-height:42px }
+#sources :is(button,a):hover { filter:brightness(1.14) }
+#sources #restoreRoom { color:var(--mint);background:none;border:0;padding:0;justify-self:start;font-size:13px }
+.stream-current { display:flex;gap:8px;align-items:center;border-radius:13px;background:#19263a;padding:13px;flex-wrap:wrap }
+.stream-current div { flex:1;min-width:120px;overflow-wrap:anywhere }
+.stream-current b { display:block;margin-bottom:4px }
+#sources small { display:block;color:#b1bed1;line-height:1.55;font-size:12px }
+#sources .stream-current button { font-size:12px;padding:7px 9px }
+.arena-media,.arena-media label { display:grid;gap:12px }
+.arena-media label { gap:7px;font-weight:550;color:#c8d3e3 }
+.arena-media :is(select,input) { min-width:0;width:100%;padding:10px 12px;background:#0a111d;color:white;border:1px solid #384761 }
+#sources #sourceNotice { color:#f1bc96 }
+.cast-guide { border-top:1px solid var(--line);padding-top:14px;display:flex;flex-wrap:wrap;gap:9px;align-items:center }
+.cast-guide :is(strong,small) { width:100% }
+#sources .cast-guide :is(a,button) { font-size:13px;flex:auto }
+#sources .cast-guide a { color:#afcaf4;background:transparent }
+#castFeedback { position:fixed;top:78px;left:50%;transform:translateX(-50%);z-index:60;width:max-content;max-width:90vw;
+  display:flex;align-items:center;gap:12px;padding:10px 14px;font-size:14px;background:#172436f5;border:1px solid #43526a;border-radius:12px;color:#edf4ff }
+#castFeedback button { font-size:13px;white-space:nowrap;padding:6px 10px }
+@media(max-height:480px){aside#panel { top:62px;max-height:calc(100dvh - 72px) }}
+/* Keep the regular lobby entry and the focused shortcut on one line. */
+.public-actions { display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:9px;align-items:end }
+#directWatch { display:flex;justify-content:center;align-items:center;gap:7px;height:46px;padding:0 8px;
+  border-radius:10px;background:#232e40;color:var(--ink);border:1px solid #3d4d65;font:650 15px system-ui;white-space:nowrap }
+#directWatch:hover { background:#30415a;border-color:#627592 }
+.home-panel .entry-error { color:#ffad98;font-size:12px;line-height:1.5 }
+.home-panel input[aria-invalid=true] { border-color:#ff9277 }
+#playerEdge { display:none }
+@media (any-hover:hover) and (any-pointer:fine) {
+  body.watch-focus:has(#watchBar[data-away]) #playerEdge,
+  body.seat-cinema[data-controls-hidden]:not(.watch-focus) #playerEdge {
+    display:block;position:fixed;inset:0 0 auto;height:9px;z-index:51
+  }
+}
+@media (max-width:440px), (max-height:640px) {
+  aside#panel { padding:13px;border-radius:14px }
+  aside#panel h2 { margin-bottom:7px }
+  #sources { gap:9px }
+  #sources .arena-media { gap:8px }
+  #sources .stream-current { padding:9px }
+  #sources .cast-guide { padding-top:9px;gap:7px }
+  #sources .cast-guide :is(button,a) { padding:8px }
+}
+@media (max-height:500px) and (min-width:620px) {
+  body.watch-focus aside#panel { width:660px;top:56px;max-height:calc(100dvh - 64px) }
+  body.watch-focus aside#panel { padding:10px 14px }
+  body.watch-focus aside#panel h2 { margin:0 0 4px;font-size:16px }
+  #sources .stream-current { padding:6px 9px }
+  #sources .stream-current b { margin:0 }
+  #sources .arena-media { grid-template-columns:1fr 1fr;column-gap:18px;row-gap:6px }
+  #sources .arena-media label { display:grid;grid-template-columns:86px minmax(0,1fr);align-items:center;font-size:13px }
+  #sources .arena-media :is(input,select) { min-width:0;height:36px;padding:4px 8px }
+  #sources .arena-media>* { grid-column:1 }
+  #sources .arena-media .cast-guide { grid-column:2;grid-row:1/5;align-content:start;border:none;padding-top:0 }
+}
+
+#watchQuality,#sources #sourceQuality {
+  pointer-events:auto;background:#141f2e;color:var(--ink);border:1px solid #ffffff30;
+  height:38px;border-radius:9px;padding:0 8px;font:600 13px system-ui;max-width:156px
+}
+#sources #sourceQuality { height:32px;max-width:100% }
+@media(max-width:750px){#watchQuality{display:none}}

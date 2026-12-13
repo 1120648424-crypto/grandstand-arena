@@ -1,0 +1,27 @@
+Movie Theatre Environment
+Author: mikeyobright
+Source: https://sketchfab.com/3d-models/movie-theatre-environment-d8f337bc3efb4bf2aaae271962563700
+License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+Status: selected for future integration.
+
+Cinema Seat
+Author: Connor Wassall
+Source: https://sketchfab.com/3d-models/cinema-seat-6c44adbc299c4f8ab45e9913d58cfcba
+License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+Status: selected for future integration.
+
+Modular Sci-Fi MegaKit
+Author: Quaternius
+Source: https://quaternius.com/packs/modularscifimegakit.html
+License: Creative Commons Zero 1.0 Universal (CC0)
+Parts used in all themes: Door_Frame_Square, Platform_DarkPlates, Prop_Light_Floor
+Project changes: selected glTF parts use shared texture paths and are scaled and positioned at runtime.
+
+Football and basketball scenery
+Source: dist/venue-theme-decor.js
+The pitch, goal, court, backboard, hoop and rail panels are project-authored Three.js geometry.
+
+Fan plaza interiors
+Source: https://quaternius.com/packs/modularscifimegakit.html
+Quaternius Modular Sci-Fi MegaKit (CC0 1.0), Door_Frame_Square and Prop_Light_Floor.
+The nine layouts, furnishings, sports props and wearable items use original Three.js geometry.

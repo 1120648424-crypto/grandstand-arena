@@ -1,83 +1,538 @@
-import {supporter} from './supporter.js';
+import {angleBetween,turnTowards,easeVelocity} from './view-motion.mjs';
+import {orangeCat} from './orange-cat.js';
+import {createVenueGames} from './venue-games.js';
+import {batchStaticMeshes} from './render-batching.js';
 export {initJerseyPreview} from './supporter.js';
 import * as T from './vendor/three.js';
 import {CSS3DRenderer,CSS3DObject} from './vendor/css3d.js';
-import {GLTFLoader} from './vendor/loader.js';
+import {buildInterior} from './venue-interior.js';
+import {ROOM_CAPACITIES, movePlayer, roomForCapacity, routeToSeat, chair, walkwayHeight} from './venue-layout.mjs';
+import {createVenuePlayers} from './venue-players.js';
+import {DEFAULT_THEME, VENUE_THEMES} from './venue-themes.mjs';
+import {buildThemeDecor, VENUE_FINISHES} from './venue-theme-decor.js';
 export function initScene(stage,screenElement){
+ let renderDirty=true, sceneVisible=false, wasAnimating=false;
+ let frame, previousFrame=performance.now();
+ let gameView=null;
+ let cinemaMode=false, cinemaAnimation=null, cinemaRevision=0;
  const world=new T.Scene(), cssScene=new T.Scene(), cam=new T.PerspectiveCamera(53,1,.1,100);
  const gl=new T.WebGLRenderer({antialias:true,alpha:true}), css=new CSS3DRenderer();
- world.background=new T.Color(0x101321);world.fog=new T.FogExp2(0x17182c,.024);
+ world.background=new T.Color();world.fog=new T.FogExp2();
  gl.setPixelRatio(Math.min(devicePixelRatio,1.6));
  for(const el of [gl.domElement,css.domElement]){Object.assign(el.style,{position:'absolute',inset:'0',overflow:'hidden'});stage.append(el)}
  css.domElement.style.pointerEvents='none';
+ css.domElement.classList.add('arena-screen-layer');
+ css.domElement.firstElementChild.classList.add('screen-viewport');
+ const screenCamera=css.domElement.firstElementChild.firstElementChild;
+ screenCamera.classList.add('screen-camera');
+ // CSS3DRenderer normally moves this node on its first draw, reloading
+ // an already connected iframe. Mount it once before any source is opened.
+ screenCamera.append(screenElement);
  Object.assign(screenElement.style,{width:'960px',height:'540px',pointerEvents:'auto'});
- const panel=new CSS3DObject(screenElement);panel.scale.setScalar(.014);panel.position.set(0,5,-10.65);cssScene.add(panel);
+ const panel=new CSS3DObject(screenElement);cssScene.add(panel);
+ // Cut a depth-tested window through the canvas to the live player behind it.
+ // Otherwise the CSS player paints over the basket from the stands.
+ const screenWindow=new T.Mesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({
+   color:0x000000,fog:false,transparent:true,opacity:0,blending:T.NoBlending,depthWrite:false,
+ }));
+ screenWindow.renderOrder=-1;
+ world.add(screenWindow);
  world.add(cam);
- world.add(new T.HemisphereLight(0xe3deff,0x47335c,2.3));
- const sun=new T.DirectionalLight(0xffe8d8,2);sun.position.set(-5,10,-5);world.add(sun);
- const cube=new T.BoxGeometry(),mats=new Map();
- function block(x,y,z,w,h,d,color,glow=false){
- const key=color+':'+glow;if(!mats.has(key)) mats.set(key,glow?new T.MeshBasicMaterial({color}):new T.MeshStandardMaterial({color,roughness:.65}));
- const obj=new T.Mesh(cube,mats.get(key));obj.scale.set(w,h,d);obj.position.set(x,y,z);world.add(obj);return obj}
- block(0,-.2,0,22,.4,38,0x252634);block(0,5,-11.2,21,13,.6,0x22212e);
- block(0,5,-10.9,13.9,8,.24,0x687285);
- for(let side of [-1,1]){
- block(side*10.5,5,0,.4,12,38,0x29283b);
- for(let i=0;i<14;i++){
- let z=-10+i*1.85;block(side*10.15,4.5,z,.28,8,.68,i%2?0x43354d:0x29293c);
- if(i%3===0){let light=block(side*9.97,4.7,z,.09,5,.09,side>0?0xff7354:0x8b9eff,true);light.rotation.x=-.32}
+ const ambient=new T.HemisphereLight(0xffffff,0xffffff,2.3);
+ const sun=new T.DirectionalLight(0xffffff,2);sun.position.set(-5,10,-5);
+ world.add(ambient,sun);
+ const court=new T.Scene(),courtCam=cam.clone();
+ court.background=new T.Color(0x101829);
+ court.add(ambient.clone(),sun.clone());
+ const miniGames=createVenueGames(court);
+ const playBall=stage.querySelector("#playBall");playBall.hidden=true;
+ const roomGroups=new Map(),roomStyles=new Map();
+ function buildRoom(capacity){
+   const room=roomForCapacity(capacity),group=new T.Group();
+   world.add(group);roomGroups.set(capacity,group);
+   const decorations=new Map();
+   roomStyles.set(capacity,{applyFinish:buildInterior(group,room),decorations});
+   for(const theme of Object.keys(VENUE_THEMES)){
+     if(theme===DEFAULT_THEME)continue;
+     const decor=new T.Group();
+     buildThemeDecor(theme,room,decor);
+     batchStaticMeshes(decor);
+     decorations.set(theme,decor);
+     group.add(decor);
+   }
  }
- for(let i=0;i<3;i++){block(side*(7.3+i*.58),5,-10.65,.11,7.5-i*1.3,.1,side>0?0xff785a:0x9eabff,true)}
- }
- const seats=[],fans=[];const rows=6;
- for(let r=0;r<rows;r++){
- let z=-2+r*2.15,h=.36*r;block(0,h-.23,z,20,.46,2.16,0x32303f);
- for(let side of [-1,1])block(side*7.65,h+.015,z-.96,1.62,.035,.09,0xff9268,true);
- for(let c=0;c<8;c++){
- const x=(c-3.5)*1.5+(c<4?-.62:.62);seats.push({x,z,h});
- block(x,h+.53,z,1.15,.27,1,0x55354b);block(x,h+.91,z+.42,1.17,.89,.24,0x623b52);
- for(let s of [-1,1])block(x+s*.61,h+.71,z,.14,.14,.9,0x242638);
- }}
- const loader=new GLTFLoader();
- function fit(model,height){const b=new T.Box3().setFromObject(model),size=b.getSize(new T.Vector3()),center=b.getCenter(new T.Vector3());const group=new T.Group();model.position.sub(new T.Vector3(center.x,b.min.y,center.z));group.add(model);group.scale.setScalar(height/size.y);return group}
- seats.forEach(({x,h,z},i)=>{
- const person=supporter(i);person.position.set(x,h+.17,z-.13);person.rotation.y=Math.atan2(-x,-10.65-z);
- world.add(person);fans.push({person,y:person.position.y,i})
- });
- loader.load(new URL('./assets/chair.glb',import.meta.url).href,g=>{const chair=fit(g.scene,1.35);for(const x of [-7.6,7.6]){const p=chair.clone(true);p.position.set(x,0,-6);p.rotation.y=Math.PI;world.add(p)}});
- let yaw=0,pitch=0;const pressed=new Set();cam.rotation.order='YXZ';
- let walking=false,activeSeat=35;function seat(i){activeSeat=i;walking=false;const s=seats[Math.max(0,Math.min(47,Math.floor(i)||0))];cam.position.set(s.x,s.h+1.75,s.z+.1);cam.lookAt(0,4.5,-11);yaw=cam.rotation.y;pitch=cam.rotation.x}
- cam.position.set(0,4.85,11.8);cam.lookAt(0,3.8,-9);pitch=cam.rotation.x;
- let drag=null;function down(e){if(e.button===0){drag=[e.clientX,e.clientY];gl.domElement.setPointerCapture(e.pointerId)}}function move(e){if(drag){yaw-=(e.clientX-drag[0])*.004;pitch=T.MathUtils.clamp(pitch-(e.clientY-drag[1])*.004,-.9,.85);drag=[e.clientX,e.clientY]}}
- gl.domElement.onpointerdown=down;gl.domElement.onpointermove=move;gl.domElement.onpointerup=gl.domElement.onpointercancel=()=>drag=null;gl.domElement.style.touchAction='none';
- function key(e){if(e.target.closest?.('input,textarea,select,[contenteditable]')||document.querySelector('dialog[open]'))return;
- const k=e.key.toLowerCase();if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].includes(k)){e.preventDefault();pressed.add(k)}}
- function up(e){pressed.delete(e.key.toLowerCase())}function blur(){pressed.clear()}
- window.addEventListener('keydown',key);window.addEventListener('keyup',up);window.addEventListener('blur',blur);
- const resize=new ResizeObserver(()=>{const w=stage.clientWidth,h=stage.clientHeight;if(!w||!h)return;gl.setSize(w,h);css.setSize(w,h);cam.aspect=w/h;cam.fov=T.MathUtils.radToDeg(2*Math.atan(Math.tan(T.MathUtils.degToRad(53/2))*Math.max(1,1.25/cam.aspect)));cam.updateProjectionMatrix()});resize.observe(stage);
+ for(const capacity of ROOM_CAPACITIES)buildRoom(capacity);
+ let activeTheme, activeRoom, activeSeats;
+ function setVenue(theme, capacity) {
+   if (activeTheme === theme && activeRoom?.capacity === capacity) return;
+   renderDirty=true;
+   const hadRoom = Boolean(activeRoom);
+   activeTheme = theme;
+   activeRoom = roomForCapacity(capacity);
+   activeSeats = activeRoom.seats;
 
- function passable(x,z){return Math.abs(x)<.62||Math.abs(x)>7.15||z<-3.35||z>10}
- function walk(enable){if(!enable){if(fans[activeSeat])fans[activeSeat].person.visible=true;seat(activeSeat);return}walking=true;if(fans[activeSeat])fans[activeSeat].person.visible=false;cam.position.x=0;cam.position.y=seats[activeSeat].h+1.8}
- function step(dir){if(!walking)return;if(dir==='left'||dir==='right'){yaw+=dir==='left'?.22:-.22;return}const n=dir==='back'?-.54:.54;const x=T.MathUtils.clamp(cam.position.x-n*Math.sin(yaw),-9,9),z=T.MathUtils.clamp(cam.position.z-n*Math.cos(yaw),-8,13);if(passable(x,cam.position.z))cam.position.x=x;if(passable(cam.position.x,z))cam.position.z=z;cam.position.y=1.8+.36*T.MathUtils.clamp(Math.floor((cam.position.z+3)/2.15),0,6)}
- const particles=[],ball=new T.SphereGeometry(1,10,8);
- function effect(type,index,self){const anchor=self?cam:fans[Number(index)]?.person;if(!anchor)return;
- const smoke=type==='smoke';
- if(smoke){
-  const stick=new T.Group();
-  const paper=new T.Mesh(new T.CylinderGeometry(.007,.007,.11,10),new T.MeshStandardMaterial({color:0xf3dfbd}));
-  const ember=new T.Mesh(new T.SphereGeometry(.008,8,6),new T.MeshBasicMaterial({color:0xff7438}));
-  paper.rotation.x=Math.PI/2;ember.position.z=.055;stick.add(paper,ember);anchor.add(stick);
-  stick.position.set(self?.11:.035,self?-.12:1.36,self?-.33:.15);stick.rotation.set(.2,self?Math.PI-.6:.4,.1);
-  setTimeout(()=>{stick.removeFromParent();for(const part of stick.children){part.geometry.dispose();part.material.dispose()}},1250);
+   stage.dataset.venueTheme = theme;
+   stage.dataset.roomWidth=String(activeRoom.width);
+   stage.dataset.roomDepth=String(activeRoom.depth);
+   stage.dataset.screenWidth=String(activeRoom.screenWidth);
+   for(const [roomCapacity,group] of roomGroups)group.visible=roomCapacity===capacity;
+   const finish=VENUE_FINISHES[theme];
+   const {applyFinish,decorations}=roomStyles.get(capacity);
+   applyFinish(finish);
+   for(const [decorTheme,group] of decorations)group.visible=decorTheme===theme;
+   world.background.setHex(finish.backdrop);
+   world.fog.color.setHex(finish.fog);
+   world.fog.density=finish.fogDensity;
+   ambient.color.setHex(finish.sky);
+   ambient.groundColor.setHex(finish.ground);
+   sun.color.setHex(finish.keyLight);
+   screenWindow.position.set(0,activeRoom.screenHeight/2+1,activeRoom.screenZ+.055);
+   screenWindow.scale.set(activeRoom.screenWidth,activeRoom.screenWidth*9/16,1);
+   panel.scale.setScalar(activeRoom.screenWidth/960);
+   panel.position.copy(screenWindow.position);
+   if (hadRoom) reset();
  }
- for(let i=0;i<(smoke?9:1);i++){const mat=new T.MeshBasicMaterial({color:smoke?0xdde5ec:0x87401d,transparent:true,opacity:smoke?.24:1,depthWrite:false});
- const obj=new T.Mesh(ball,mat);obj.position.set(self?.06:0,self?-.13:1.32,self?-.54:.15);anchor.add(obj);if(!self)world.attach(obj);obj.visible=false;particles.push({obj,start:performance.now()+i*95,smoke,self,i});}}
- function animateEffects(now,dt){for(let j=particles.length-1;j>=0;j--){const p=particles[j],t=(now-p.start)/1000;if(t<0)continue;if(t>1.55){p.obj.removeFromParent();p.obj.material.dispose();particles.splice(j,1);continue}p.obj.visible=true;if(p.smoke){p.obj.position.y+=dt*.23;p.obj.position.x+=dt*Math.sin(t*4+p.i)*.07;p.obj.position.z-=dt*.16;p.obj.scale.setScalar(.024+t*.085);p.obj.material.opacity=.24*(1-t/1.55)}else{p.obj.scale.set(.028,.019,.035);p.obj.position.z-=dt*.8;p.obj.position.y+=dt*(.26-2.4*t)}}}
- let frame,prev=performance.now();
- function render(now){const dt=Math.min((now-prev)/1000,.05);prev=now;
- const f=Number(pressed.has('w')||pressed.has('arrowup'))-Number(pressed.has('s')||pressed.has('arrowdown')),s=Number(pressed.has('d')||pressed.has('arrowright'))-Number(pressed.has('a')||pressed.has('arrowleft'));
- if(walking&&(f||s)){const ox=cam.position.x,oz=cam.position.z;cam.position.x=T.MathUtils.clamp(cam.position.x+dt*4*(s*Math.cos(yaw)-f*Math.sin(yaw)),-9,9);cam.position.z=T.MathUtils.clamp(cam.position.z+dt*4*(-f*Math.cos(yaw)-s*Math.sin(yaw)),-8,13);if(!passable(cam.position.x,oz))cam.position.x=ox;if(!passable(cam.position.x,cam.position.z))cam.position.z=oz;cam.position.y=1.8+.36*T.MathUtils.clamp(Math.floor((cam.position.z+3)/2.15),0,6)}
- cam.rotation.set(pitch,yaw,0,'YXZ');for(const {person,y,i} of fans){const v=now<(person.userData.until||0)?Math.sin(now*(person.userData.action==='clap'?.017:.009)+i):0;person.position.y=y+Math.max(0,v)*.32;person.rotation.z=v*.11}
- animateEffects(now,dt);gl.render(world,cam);css.render(cssScene,cam);frame=requestAnimationFrame(render)}frame=requestAnimationFrame(render);
- return {seat,walk,step,setTeam(index,name){fans[Number(index)]?.person.userData.setTeam?.(name)},setFaction(index,value){fans[Number(index)]?.person.userData.setFaction(value)},setJersey(index,color){fans[Number(index)]?.person.userData.setColor(color)},look(dx,dy){yaw+=dx;pitch=T.MathUtils.clamp(pitch+dy,-1.2,1.2)},react(type,index,self=false){if(type==="smoke"||type==="betel"){effect(type,index,self);return}const fan=fans.find(f=>f.i===Number(index));if(fan){fan.person.userData.action=type;fan.person.userData.until=performance.now()+2200}},dispose(){cancelAnimationFrame(frame);window.removeEventListener('keydown',key);window.removeEventListener('keyup',up);window.removeEventListener('blur',blur);resize.disconnect();gl.dispose();css.domElement.remove();gl.domElement.remove()}}
+ setVenue(DEFAULT_THEME, ROOM_CAPACITIES[0]);
+
+ function invalidate(){renderDirty=true;}
+ window.addEventListener('supporter-art-ready',invalidate);
+ const cat=orangeCat(true);
+ world.add(cat.root);
+ let catStart=-Infinity,catPose='',catOn=true,roster=[];
+ let listening=false,catTurning=false,catSpeed=0,catPlaced=false;
+ function placeCat(now,dt){
+   const taken=new Set(roster.map(p=>p.seatId));
+   const anchor=seatedSeat||route?.seat;
+   const score=s=>anchor?Math.hypot(s.x-anchor.x,s.z-anchor.z)+(anchor.row===s.row?0:3):-s.z+Math.abs(s.x)*.1;
+   const spot=catOn&&!gameView&&activeSeats.filter(s=>!taken.has(s.label)&&s!==anchor).sort((a,b)=>score(a)-score(b))[0];
+   cat.root.visible=!!spot;
+   if(!spot){catTurning=catPlaced=false;return;}
+   cat.root.position.set(spot.x,spot.height+chair.top,spot.z-.16);
+   const origin=cat.root.position;
+   const facing=listening?cam.position:{x:0,z:activeRoom.screenZ};
+   const goal=Math.atan2(facing.x-origin.x,facing.z-origin.z);
+   const turn=turnTowards(catPlaced&&!reducedMotion.matches?cat.root.rotation.y:goal,catSpeed,goal,dt);
+   cat.root.rotation.y=turn.angle;
+   catSpeed=turn.speed;catTurning=!turn.settled;catPlaced=true;
+   const gaze=listening?'viewer':'screen';
+   if(stage.dataset.catFacing!==gaze)stage.dataset.catFacing=gaze;
+   cat.pose(catPose,Math.min(1,(now-catStart)/1600));
+ }
+ const roomPlayers = createVenuePlayers(world, stage, roomGroups);
+ const canvas = gl.domElement;
+ const pressed = new Set();
+ const particles = [];
+ const ball = new T.SphereGeometry(1, 10, 8);
+ const standingHeight = z => 1.8 + walkwayHeight(z,activeSeats);
+ // Ease the eye across each tread without changing the walkable floor.
+ function eyeHeight(z) {
+   let y=1.8, previous=0;
+   for(const seat of activeSeats){
+     if(seat.height<=previous)continue;
+     const edge=seat.z-.65;
+     y+=(seat.height-previous)*T.MathUtils.smoothstep(z,edge-.49,edge+.49);
+     previous=seat.height;
+   }
+   return y;
+ }
+ const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+ let yaw = 0, pitch = 0, entered = true, seatedSeat = null, transition = null, route = null, drag = null;
+ let mouseLookEnabled = true;
+ let movementBasis=0, followTarget=null, turnSpeed=0, forwardSpeed=0, sideSpeed=0;
+ const padKeys=new Map();
+ function clearMotion(){
+   pressed.clear();padKeys.clear();
+   forwardSpeed=sideSpeed=turnSpeed=0;
+   followTarget=null;
+ }
+ function beginMotion(){
+   if(!pressed.size&&!padKeys.size&&followTarget===null)movementBasis=yaw;
+ }
+ cam.rotation.order = 'YXZ';
+
+ function look(horizontal, vertical) {
+   followTarget=null;turnSpeed=0;
+   renderDirty=true;
+   yaw += horizontal;
+   pitch = T.MathUtils.clamp(pitch + vertical, -1.15, 1.15);
+ }
+
+ function animateTo(destination, onComplete, target=new T.Vector3(0,activeRoom.screenHeight/2+1,activeRoom.screenZ)) {
+   followTarget=null;
+   const dx=target.x-destination.x,dz=target.z-destination.z;
+   transition = {
+     start: performance.now(), duration: reducedMotion.matches ? 80 : 380,
+     from: cam.position.clone(), to: destination, fromYaw: yaw, fromPitch: pitch,
+     yawDelta: angleBetween(yaw, Math.atan2(-dx, -dz)),
+     toPitch: Math.atan2(target.y-destination.y,Math.hypot(dx,dz)), onComplete,
+   };
+ }
+
+ function enter() {
+   entered = true;
+   canvas.focus({preventScroll: true});
+ }
+
+ async function setCinemaMode(enabled, animate=true) {
+   if(enabled===cinemaMode&&!cinemaAnimation&&animate)return true;
+   const attempt=++cinemaRevision;
+   cinemaAnimation?.cancel();cinemaAnimation=null;
+   cinemaMode=enabled;
+   syncRendering();
+   endDrag();clearMotion();
+   if(!animate){
+     document.body.classList.remove('seat-cinema','cinema-leaving');
+     delete document.body.dataset.seatTransition;
+     renderDirty=true;
+     return true;
+   }
+   if(enabled)document.body.classList.add('seat-cinema');
+   document.body.classList.toggle('cinema-leaving',!enabled);
+   document.body.dataset.seatTransition=enabled?'entering':'leaving';
+   cinemaAnimation=css.domElement.animate(enabled?[
+     {opacity:0,transform:'scale(.94)'},{opacity:1,transform:'scale(1)'}
+   ]:[{opacity:1,transform:'scale(1)'},{opacity:0,transform:'scale(.94)'}],
+     {duration:reducedMotion.matches?0:420,easing:'cubic-bezier(.22,.7,.2,1)'});
+   try{await cinemaAnimation.finished}catch{}
+   if(attempt!==cinemaRevision)return false;
+   cinemaAnimation=null;
+   if(!enabled)document.body.classList.remove('seat-cinema');
+   document.body.classList.remove('cinema-leaving');
+   delete document.body.dataset.seatTransition;
+   renderDirty=true;
+   return true;
+ }
+ function leaveSeat() {
+   const seat=seatedSeat;
+   if(!seat||transition||cinemaAnimation)return false;
+   seatedSeat=null;
+   const finish=()=>{
+     animateTo(new T.Vector3(seat.approachX,standingHeight(seat.approachZ),seat.approachZ));
+     canvas.focus({preventScroll:true});
+   };
+   if(cinemaMode)void setCinemaMode(false).then(completed=>{if(completed)finish()});
+   else finish();
+   return true;
+ }
+
+ async function goToSeat(index) {
+   const seat = activeSeats.find(candidate => candidate.index === index);
+   if (!seat || transition || route || cinemaAnimation) return false;
+   if (seat === seatedSeat) return Promise.resolve(true);
+
+   clearMotion();
+   const points = routeToSeat(seatedSeat?.approachX ?? cam.position.x,
+     seatedSeat?.approachZ ?? cam.position.z, index, activeSeats, activeTheme);
+   if (!points) return Promise.resolve(false);
+   enter();
+   if(seatedSeat){
+     if(cinemaMode&&!(await setCinemaMode(false)))return false;
+     if(!leaveSeat())return false;
+   }
+   canvas.focus({preventScroll: true});
+   return new Promise(resolve => { route = {seat, points, resolve}; });
+ }
+
+ function stopWalking() {
+   if (!route || transition) return;
+   const stopped = route;
+   route = null;
+   stopped.resolve(false);
+ }
+
+ function reset() {
+   listening=catPlaced=catTurning=false;catSpeed=0;
+   gameView=null;miniGames.setInput(null);playBall.hidden=true;delete stage.dataset.activity;
+   void setCinemaMode(false,false);
+   renderDirty=true;
+   clearMotion();movementBasis=0;
+   const previousRoute = route;
+   route = null;
+   transition = null;
+   seatedSeat = null;
+   entered = true;
+   endDrag();
+   pressed.clear();
+   for (const {obj} of particles) removeParticle(obj);
+   particles.length = 0;
+   cam.position.set(activeRoom.entrance.x, standingHeight(activeRoom.entrance.z), activeRoom.entrance.z);
+   yaw = 0;
+   pitch = Math.atan2(activeRoom.screenHeight/2+1 - cam.position.y, cam.position.z-activeRoom.screenZ);
+   previousRoute?.resolve(false);
+ }
+
+ reset();
+ canvas.tabIndex = -1;
+ canvas.style.touchAction = 'none';
+ function endDrag(event) {
+   if(event&&drag&&event.pointerId!==drag.id)return;
+   const active=drag;
+   drag=null;
+   if(active&&stage.hasPointerCapture(active.id))stage.releasePointerCapture(active.id);
+   stage.classList.remove('is-looking');
+   stage.style.cursor=mouseLookEnabled?'grab':'';
+ }
+ function edgeSpeed(value, minimum, maximum) {
+   const zone=24;
+   if(value<minimum+zone)return Math.min(1,(minimum+zone-value)/zone);
+   if(value>maximum-zone)return -Math.min(1,(value-maximum+zone)/zone);
+   return 0;
+ }
+ function updateDragEdge(event) {
+   if(event.pointerType!=='mouse'){drag.edgeX=drag.edgeY=0;return;}
+   drag.edgeX=edgeSpeed(event.clientX,drag.bounds.left,drag.bounds.right);
+   drag.edgeY=edgeSpeed(event.clientY,drag.bounds.top,drag.bounds.bottom);
+ }
+ stage.onpointerdown = event => {
+   if (!sceneVisible||gameView||cinemaMode||!mouseLookEnabled||event.button!==0||drag||transition||
+       event.target.closest('button,a,input,select,textarea,video,iframe,[contenteditable]'))return;
+   event.preventDefault();
+   canvas.focus({preventScroll:true});
+   drag={id:event.pointerId,x:event.clientX,y:event.clientY,bounds:stage.getBoundingClientRect(),edgeX:0,edgeY:0};
+   updateDragEdge(event);
+   stage.setPointerCapture(event.pointerId);
+   stage.classList.add('is-looking');
+   stage.style.cursor='grabbing';
+ };
+ function moveView(event) {
+   if(drag?.id!==event.pointerId)return;
+   look((drag.x-event.clientX)*.0035,(drag.y-event.clientY)*.0035);
+   drag.x=event.clientX;drag.y=event.clientY;
+   updateDragEdge(event);
+ }
+ function setMouseLook(enabled) {
+   mouseLookEnabled=Boolean(enabled);
+   clearMotion();movementBasis=yaw;
+   endDrag();
+ }
+ stage.addEventListener('pointermove',moveView);
+ stage.onpointerup=stage.onpointercancel=stage.onlostpointercapture=endDrag;
+ function key(e){if(gameView||!sceneVisible||e.target.closest?.('input,textarea,select,[contenteditable]')||document.querySelector('dialog[open],aside:not([hidden])'))return;
+ const k=e.key.toLowerCase();if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].includes(k)){e.preventDefault();if(route&&!transition)stopWalking();beginMotion();pressed.add(k)}}
+ function up(e){pressed.delete(e.key.toLowerCase())}function blur(){clearMotion();endDrag()}
+ window.addEventListener('keydown',key);window.addEventListener('keyup',up);window.addEventListener('blur',blur);
+ let stageHeight=0;
+ const resize=new ResizeObserver(()=>{const w=stage.clientWidth,h=stage.clientHeight;if(!w||!h)return;stageHeight=h;gl.setSize(w,h);css.setSize(w,h);cam.aspect=w/h;cam.fov=T.MathUtils.radToDeg(2*Math.atan(Math.tan(T.MathUtils.degToRad(53/2))*Math.max(1,1.25/cam.aspect)));cam.updateProjectionMatrix();renderDirty=true});resize.observe(stage);
+
+ function walk(forward, side, distance, basis=yaw) {
+   renderDirty=true;
+   const dx = distance * (side * Math.cos(basis) - forward * Math.sin(basis));
+   const dz = distance * (-forward * Math.cos(basis) - side * Math.sin(basis));
+   const {x, z} = movePlayer(cam.position.x, cam.position.z, dx, dz, activeSeats, activeTheme);
+   if(!mouseLookEnabled&&Math.hypot(x-cam.position.x,z-cam.position.z)>.00001){
+     followTarget=Math.atan2(cam.position.x-x,cam.position.z-z);
+   }
+   cam.position.x = x;
+   cam.position.z = z;
+ }
+
+ function pad(direction,down,cancel=false){
+   if(!down){
+     const key=padKeys.get(direction);
+     if(!key)return;
+     if(cancel||performance.now()>=key.until)padKeys.delete(direction);
+     else key.held=false;
+     return;
+   }
+   if(!entered||seatedSeat||transition||route||gameView||!sceneVisible)return;
+   beginMotion();
+   // Even a quick tap travels a short distance over several frames.
+   padKeys.set(direction,{held:true,until:performance.now()+135});
+ }
+ function walkFrame(now,dt){
+   for(const [name,key] of padKeys)if(!key.held&&now>=key.until)padKeys.delete(name);
+   const held=(dir,key,arrow=dir)=>Number(padKeys.has(dir)||pressed.has(key)||pressed.has('arrow'+arrow));
+   const forward=held('forward','w','up');
+   const backward=held('back','s','down');
+   const f=forward-backward, s=held('right','d')-held('left','a');
+   const length=Math.hypot(f,s)||1;
+   forwardSpeed=mouseLookEnabled&&!f ? 0 : easeVelocity(forwardSpeed,f/length,dt);
+   sideSpeed=mouseLookEnabled&&!s ? 0 : easeVelocity(sideSpeed,s/length,dt);
+   if(forwardSpeed||sideSpeed)walk(forwardSpeed,sideSpeed,dt*4,mouseLookEnabled?yaw:movementBasis);
+ }
+
+ function state() {
+   const {x, z} = gameView?.position??cam.position;
+   return {entered, seatedSeat: seatedSeat?.label, destination: route?.seat.label, transitioning: Boolean(transition||cinemaAnimation), cameraTransition:transition?.kind==='game', x, z, yaw:gameView?.yaw??yaw};
+ }
+ function removeParticle(obj) {
+   obj.removeFromParent();
+   obj.material.dispose();
+ }
+
+ function betelEffect(id,self){
+   const anchor=self?cam:roomPlayers.model(id);
+   if(!anchor?.visible)return;
+   const obj=new T.Mesh(ball,new T.MeshBasicMaterial({color:0x87401d,depthWrite:false}));
+   obj.position.set(self ? .06 : 0, self ? -.13 : 1.32, self ? -.54 : .15);
+   obj.scale.set(.028,.019,.035);
+   anchor.add(obj);
+   if(!self)world.attach(obj);
+   particles.push({obj,start:performance.now()});
+ }
+
+ function animateEffects(now, dt) {
+   for (let index = particles.length - 1; index >= 0; index--) {
+     const {obj, start} = particles[index];
+     const elapsed = (now - start) / 1000;
+     if (elapsed < 0) continue;
+     if (elapsed > 1.55) {
+       removeParticle(obj);
+       particles.splice(index, 1);
+       continue;
+     }
+     obj.position.z -= dt * .8;
+     obj.position.y += dt * (.26 - 2.4 * elapsed);
+   }
+ }
+
+ function followRoute(dt) {
+   const point = route.points[0];
+   if (!point) {
+     const arrival = route;
+     const {x, z, height} = arrival.seat;
+     animateTo(new T.Vector3(x, height + 1.28, z - .08), () => {
+       seatedSeat = arrival.seat;
+       route = null;
+       arrival.resolve(true);
+     });
+     return;
+   }
+
+   const dx = point.x - cam.position.x, dz = point.z - cam.position.z;
+   const distance = Math.hypot(dx, dz);
+   const fraction = distance ? Math.min(5.2 * dt / distance, 1) : 1;
+   if (distance && !drag && !reducedMotion.matches) {
+     yaw += angleBetween(yaw, Math.atan2(-dx, -dz)) * (1 - Math.exp(-6 * dt));
+   }
+   cam.position.x += dx * fraction;
+   cam.position.z += dz * fraction;
+   if (fraction === 1) route.points.shift();
+ }
+
+ function syncRendering(){
+   const run=sceneVisible&&!document.hidden&&(!cinemaMode||gameView);
+   if(!run){
+     cancelAnimationFrame(frame);
+     frame=undefined;
+   }else if(frame===undefined){
+     previousFrame=performance.now();
+     frame=requestAnimationFrame(render);
+   }
+ }
+ function render(now) {
+   const dt = Math.max(0, Math.min((now - previousFrame) / 1000, .05));
+   previousFrame = now;
+   frame=undefined;
+   if(!sceneVisible || document.hidden || (cinemaMode&&!gameView))return;
+   frame=requestAnimationFrame(render);
+   if(gameView){
+     if(!renderDirty&&!miniGames.needsFrame(now))return;
+     renderDirty=false;
+     courtCam.aspect=cam.aspect;courtCam.fov=cam.fov;courtCam.updateProjectionMatrix();
+     miniGames.animate(now,dt);
+     gl.render(court,courtCam);
+     miniGames.positionButton(playBall,courtCam,stageHeight);
+     return;
+   }
+   const animating=Boolean(catTurning || now<catStart+1600 || transition || route || pressed.size || padKeys.size || forwardSpeed || sideSpeed || particles.length ||
+     roomPlayers.needsFrame(now) || drag?.edgeX || drag?.edgeY || followTarget!==null ||
+     (!gameView&&entered&&!seatedSeat&&Math.abs(cam.position.y-eyeHeight(cam.position.z))>.001));
+   if(!renderDirty&&!animating&&!wasAnimating)return;
+   renderDirty=false;wasAnimating=animating;
+   if (transition) {
+     const active = transition;
+     const progress = T.MathUtils.clamp((now - active.start) / active.duration, 0, 1);
+     const smooth = progress * progress * (3 - 2 * progress);
+     cam.position.copy(active.from).lerp(active.to, smooth);
+     // Lift over the chair shells during seat changes and over the cage on entry.
+     const lift=active.kind==='game'?1.15:.32;
+     cam.position.y+=4*lift*smooth*(1-smooth);
+     yaw = active.fromYaw + active.yawDelta * smooth;
+     pitch = T.MathUtils.lerp(active.fromPitch, active.toPitch, smooth);
+     if (progress === 1) {
+       transition = null;
+       active.onComplete?.();
+     }
+   } else if (entered && !seatedSeat && !gameView) {
+     if (route) {
+       followRoute(dt);
+     } else {
+       walkFrame(now,Math.min(dt,.033));
+     }
+     cam.position.y = T.MathUtils.lerp(cam.position.y,eyeHeight(cam.position.z),1-Math.exp(-14*dt));
+   }
+   if(!mouseLookEnabled&&followTarget!==null&&!transition&&!route){
+     const turn=turnTowards(yaw,turnSpeed,followTarget,dt);
+     yaw=turn.angle; turnSpeed=turn.speed;
+     pitch=T.MathUtils.lerp(pitch,0,1-Math.exp(-6*dt));
+     if(turn.settled&&Math.abs(pitch)<.001){pitch=0;followTarget=null;}
+   }
+   if(drag&&(drag.edgeX||drag.edgeY))look(drag.edgeX*dt*1.1,drag.edgeY*dt*.7);
+   cam.rotation.set(pitch, yaw, 0, 'YXZ');
+   roomPlayers.animate(now, dt, cam.position, Boolean(gameView));
+   animateEffects(now, dt);
+   screenWindow.visible=!gameView;
+   placeCat(now,dt);
+   gl.render(world, cam);
+   css.render(cssScene, cam);
+
+ }
+ syncRendering();
+
+ return {
+   enter, goToSeat, leaveSeat, stopWalking, state, pad, look, reset, setVenue, setMouseLook, setCinemaMode,
+   syncGame(...args){if(gameView){miniGames.sync(...args);renderDirty=true;}},
+   focusGame(kind){
+     if(gameView)return;
+     stopWalking();blur();
+     gameView={position:cam.position.clone(),yaw};
+     miniGames.setVenue(kind,ROOM_CAPACITIES[0]);
+     miniGames.setInput({aim:0,power:0});
+     const {camera,lookAt}=miniGames.view();
+     courtCam.position.copy(camera);courtCam.lookAt(lookAt);
+     stage.dataset.activity=kind;
+     document.body.classList.remove('seat-cinema');
+     renderDirty=true;syncRendering();
+     canvas.focus({preventScroll:true});
+   },
+   aimAt(x){return miniGames.aimAt(x);},
+   gameInput(input){miniGames.setInput(input);renderDirty=true;},
+   exitGame(){
+     if(!gameView)return;
+     miniGames.setInput(null);gameView=null;
+     playBall.hidden=true;delete stage.dataset.activity;
+     document.body.classList.toggle('seat-cinema',cinemaMode);
+     renderDirty=true;syncRendering();
+   },
+   cancelInput:blur,
+   setVisible(visible){sceneVisible=visible;renderDirty=true;if(!visible)blur();syncRendering()},
+   catFocus(value){listening=value;renderDirty=true;},
+   catEnabled(value){catOn=value;renderDirty=true;},
+   catAction(action){if(!reducedMotion.matches&&catOn){catStart=performance.now();catPose=action;renderDirty=true;}},
+   syncPlayers(...args){roster=args[0];roomPlayers.sync(...args,activeTheme);renderDirty=true},
+   movePlayer(...args){roomPlayers.move(...args);renderDirty=true},
+   react(type, id, self = false, onExhale) {
+     renderDirty=true;
+     if(type==='betel')betelEffect(id,self);
+     if(!self)roomPlayers.react(id,type,onExhale);
+   },
+   dispose() {
+     sceneVisible=false;
+     cancelAnimationFrame(frame);
+     reset();
+     roomPlayers.sync([]);
+     window.removeEventListener('keydown', key);
+     window.removeEventListener('keyup', up);
+     window.removeEventListener('blur', blur);
+     stage.onpointerdown = null;
+     stage.onpointerup = stage.onpointercancel = stage.onlostpointercapture = null;
+     stage.removeEventListener('pointermove', moveView);
+     resize.disconnect();
+     window.removeEventListener('supporter-art-ready',invalidate);
+     gl.dispose();
+     css.domElement.remove();
+     canvas.remove();
+   },
+ };
 }

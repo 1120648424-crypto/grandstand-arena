@@ -1,87 +1,498 @@
-export function initMedia(screen, controls) {
-  const style=document.createElement('style');
-  style.textContent=`
-  .media-slate{position:relative;overflow:hidden;box-sizing:border-box;width:100%;height:100%;display:grid;place-content:center;justify-items:center;gap:12px;background:repeating-linear-gradient(122deg,transparent 0 65px,#ffffff09 66px 67px),linear-gradient(120deg,#111b22,#173d52 55%,#d54820 180%);font:600 24px system-ui;color:white;text-align:center}
-  .media-slate strong{font:900 clamp(46px,6vw,96px)/1 system-ui;letter-spacing:-.06em}.media-slate button,.arena-media button{cursor:pointer}.media-live{width:100%;height:100%;display:block;border:0;background:#070a10;pointer-events:auto}
-  .arena-media{display:grid;gap:10px}.arena-media label{display:grid;gap:5px}.arena-media select,.arena-media input{box-sizing:border-box;width:100%;background:#101824;color:#f2f4f8;padding:9px;border:1px solid #4b5968;border-radius:5px;font:inherit}.arena-media button,.media-slate button{background:#fa7547;color:#161413;border:0;padding:9px 16px;border-radius:5px;font-weight:700}.arena-media small{line-height:1.5}
-  `;document.head.append(style);
-  controls.innerHTML='<form class="arena-media"><label>直播平台<select><option value="huya">虎牙直播</option><option value="bili">哔哩哔哩</option><option value="douyin">抖音直播</option><option value="douyu">斗鱼直播</option><option value="twitch">Twitch</option><option value="youtube">YouTube</option><option value="video">HLS / 视频直链</option></select></label><label><span>房间号</span><input required></label><button id="connectSource">连接大屏</button><a id="official" target="_blank" rel="noopener noreferrer">① 打开官方直播间并登录</a><button type="button" id="mirror">② 把直播间投到银幕</button><button type="button" id="copyArena" hidden>复制竞技场地址</button><button type="button" id="endMirror" hidden>结束投屏</button><small role="status"></small></form>';
-  const form=controls.firstElementChild, select=form.querySelector('select'), input=form.querySelector('input'), label=form.querySelector('span'), status=form.querySelector('small');
-  const presets={huya:['房间号','660000'],bili:['房间号','6'],douyu:['房间号','9999'],douyin:['房间号',''],twitch:['频道名','eslcs'],youtube:['视频 ID',''],video:['HTTPS 播放地址','']};
-  const official=form.querySelector('#official'),mirror=form.querySelector('#mirror'),stop=form.querySelector('#endMirror'),connect=form.querySelector('#connectSource');
-  const bases={huya:'https://www.huya.com/',bili:'https://live.bilibili.com/',douyin:'https://live.douyin.com/',douyu:'https://www.douyu.com/',twitch:'https://www.twitch.tv/',youtube:'https://www.youtube.com/watch?v='};
-  const copy=form.querySelector('#copyArena');
-  const supported=Boolean(navigator.mediaDevices?.getDisplayMedia)&&document.permissionsPolicy?.allowsFeature('display-capture')!==false;
-  const unsupported='当前环境不支持投屏。可直接在官方直播间观看，或复制竞技场地址到桌面浏览器。';
-  let awaitingRoom=false;
-  copy.onclick=async()=>{try{await navigator.clipboard.writeText(location.href);status.textContent='已复制竞技场地址，请在桌面浏览器打开。'}catch{status.textContent='请复制地址栏中的竞技场网址：'+location.href}};
-  function roomId(){
-    const value=input.value.trim();
-    if(/^[a-zA-Z0-9_-]+$/.test(value))return value;
-    try{const url=new URL(value),base=new URL(bases[select.value]);if(url.protocol!=='https:'||url.hostname!==base.hostname)return '';const id=select.value==='youtube'?url.searchParams.get('v'):url.pathname.split('/').filter(Boolean).pop();return /^[a-zA-Z0-9_-]+$/.test(id||'')?id:''}catch{return ''}
+import {livePlatform,normalizeLiveRoom} from './room-entry.mjs';
+
+const services={
+ huya:['虎牙直播','https://www.huya.com/','660000'],
+ bili:['哔哩哔哩','https://live.bilibili.com/','23058'],
+ douyin:['抖音直播','https://live.douyin.com/',''],
+ douyu:['斗鱼直播','https://www.douyu.com/','9999'],
+ twitch:['Twitch','https://www.twitch.tv/','eslcs'],
+ youtube:['YouTube','https://www.youtube.com/watch?v=',''],
+ video:['HLS / 视频直链','','']
+};
+const tabOnly=kind=>kind==='douyin'||kind==='douyu';
+function parseSource(kind,raw){
+ const value=raw.trim();
+ if(!Object.hasOwn(services,kind)||!value)return null;
+ let id=value;
+ if(['huya','bili','douyu','douyin'].includes(kind))id=normalizeLiveRoom(kind,value);
+ else if(kind==='video'||!/^[-\w]+$/.test(value)){
+  try{
+   const u=new URL(value);
+   if(u.protocol!=='https:'||u.username||u.password)return null;
+   if(kind==='youtube'){
+    if(u.hostname==='youtu.be')id=u.pathname.slice(1);
+    else if(['www.youtube.com','youtube.com','m.youtube.com'].includes(u.hostname))
+     id=u.searchParams.get('v')||u.pathname.match(/^\/(?:live|embed)\/([-\w]+)/)?.[1];
+    else return null;
+   }else if(kind==='twitch'){
+    if(!['www.twitch.tv','twitch.tv'].includes(u.hostname))return null;
+    id=u.pathname.split('/').filter(Boolean)[0];
+   }
+  }catch{return null;}
+ }
+ if(!id||kind==='youtube'&&!/^[-\w]{11}$/.test(id)||kind==='twitch'&&!/^\w{1,32}$/.test(id))return null;
+ const [name,base]=services[kind];
+ const title=kind==='video'?new URL(id).hostname:name+' · '+id;
+ return {kind,id,title,url:base?base+encodeURIComponent(id):null};
+}
+function embedURL({kind,id}){
+ switch(kind){
+  case 'bili':return 'https://www.bilibili.com/blackboard/live/live-activity-player.html?cid='+encodeURIComponent(id);
+  case 'huya':return 'https://liveshare.huya.com/iframe/'+id;
+  case 'youtube':return 'https://www.youtube.com/embed/'+id+'?autoplay=1';
+  case 'twitch':return 'https://player.twitch.tv/?channel='+id+'&parent='+encodeURIComponent(location.hostname)+'&muted=true';
+ }
+}
+let library;
+function loadHls(){
+ if(window.Hls)return Promise.resolve(window.Hls);
+ if(!library)library=new Promise((resolve,reject)=>{
+  const script=document.createElement('script');
+  script.src=new URL('./vendor/hls.min.js',import.meta.url);
+  script.onload=()=>resolve(window.Hls);
+  script.onerror=()=>{library=null;script.remove();reject(Error('HLS unavailable'));};
+  document.head.append(script);
+ });
+ return library;
+}
+export function sourceHint(kind){
+ return kind==='video'?'https://…/live.m3u8':services[kind]?.[2]?'如 '+services[kind][2]:'粘贴链接或输入编号';
+}
+export function initMedia(screen,controls){
+ controls.innerHTML=`
+  <section class="stream-current">
+    <div><b id="activeStream"></b><small id="streamState" role="status"></small></div>
+    <select id="sourceQuality" aria-label="视频清晰度" title="视频清晰度" hidden></select>
+    <button type="button" id="reloadSource">重载</button>
+    <button type="button" id="endMirror" hidden>结束投屏</button>
+  </section>
+  <button type="button" id="restoreRoom" hidden>恢复房间直播源</button>
+  <form class="arena-media">
+   <label>直播平台<select id="streamPlatform"></select></label>
+   <label><span id="sourceLabel"></span><input id="streamId" autocomplete="off" required></label>
+   <button id="connectSource" class="primary">连接大屏</button>
+   <small role="status" id="sourceNotice"></small>
+   <div class="cast-guide">
+    <strong>本机投屏</strong>
+    <small id="castHint"></small>
+    <a id="official" target="_blank" rel="noopener noreferrer">打开官方直播间 ↗</a>
+    <button type="button" id="mirror">选择直播标签页</button>
+    <button type="button" id="copyArena" hidden>复制竞技场地址</button>
+   </div>
+  </form>`;
+ const el=id=>document.getElementById(id);
+ const form=controls.querySelector('form'),select=el('streamPlatform'),input=el('streamId');
+ const notice=el('sourceNotice'),official=el('official'),mirror=el('mirror'),stop=el('endMirror');
+ const jump=el('jumpLive'),retryButton=el('reloadSource');
+ const qualityMenus=[el('watchQuality'),el('sourceQuality')];
+ const supported=!!navigator.mediaDevices?.getDisplayMedia&&document.permissionsPolicy?.allowsFeature('display-capture')!==false;
+ const unsupported='此浏览器不支持投屏，可前往官方直播间观看，或复制看台地址到桌面浏览器。';
+ for(const [key,[name]] of Object.entries(services))select.add(new Option(name,key));
+ let current=null,pending=null,roomSource=null,captureAttempt=0,noticeTimer;
+ const draft=()=>parseSource(select.value,input.value);
+ function fields(kind,id=''){
+  select.value=kind;
+  input.value=id;
+  input.placeholder=sourceHint(kind);
+  el('sourceLabel').textContent=kind==='video'?'HTTPS 视频地址':kind==='youtube'?'视频 ID 或链接':kind==='twitch'?'频道名或链接':'房间号或官方链接';
+  el('connectSource').hidden=tabOnly(kind);
+  el('castHint').textContent=supported?'打开已登录的直播间，选中该标签页并勾选共享音频。仅自己可见。':unsupported;
+  mirror.hidden=!supported;el('copyArena').hidden=supported;
+  notice.textContent=tabOnly(kind)?'该平台需要在官方直播间播放后投屏。':'切换仅影响你的画面。';
+  links();
+ }
+ function links(){
+  const source=draft();
+  official.hidden=select.value==='video';
+  if(source?.url)official.href=source.url;
+  else official.removeAttribute('href');
+ }
+ select.onchange=()=>fields(select.value);
+ input.oninput=()=>{
+  const value=input.value.trim();
+  let platform=livePlatform(value);
+  if(!platform&&/^https:\/\//i.test(value)){
+   if(parseSource('youtube',value))platform='youtube';
+   else if(parseSource('twitch',value))platform='twitch';
+   else if(/\.(m3u8|mp4|webm)(?:[?#]|$)/i.test(value)&&parseSource('video',value))platform='video';
   }
-  function links(){const base=bases[select.value];official.hidden=!base;if(base)official.href=base+encodeURIComponent(roomId())}
-  function guide(){
-    clear();const card=document.createElement('div');card.className='media-slate';
-    const title=document.createElement('strong');title.textContent='返回观赛厅';
-    const note=document.createElement('span');note.textContent=supported?'登录并播放后，选择直播间标签页或单独的直播间窗口。':unsupported;
-    const action=document.createElement('button');action.type='button';action.textContent=supported?'② 把直播间投到银幕':'复制竞技场地址';action.onclick=()=>supported?mirror.click():copy.click();
-    const direct=document.createElement('a');direct.textContent='直接在官方直播间观看';direct.href=official.href;direct.target='_blank';direct.rel='noopener noreferrer';direct.style.color='white';
-    card.append(title,note,action,direct);screen.append(card);
+  if(platform&&platform!==select.value)fields(platform,input.value);
+  else links();
+ };
+ official.onclick=e=>{
+  if(!draft()){e.preventDefault();invalid();return;}
+  notice.textContent='保留官方直播间，回到看台后选择该标签页。';
+ };
+ el('copyArena').onclick=async()=>{
+  try{await navigator.clipboard.writeText(location.href);notice.textContent='已复制看台地址。';}
+  catch{notice.textContent='请复制浏览器地址栏中的看台网址。';}
+ };
+ function invalid(){
+  notice.textContent=select.value==='video'?'请填写完整的 HTTPS 播放地址。':'请检查平台、房间号或完整链接。';
+  input.focus();
+ }
+ function feedback(message){
+  clearTimeout(noticeTimer);
+  let bar=el('castFeedback');
+  if(!bar){bar=document.createElement('div');bar.id='castFeedback';bar.setAttribute('role','status');document.body.append(bar);}
+  const dismiss=document.createElement('button');dismiss.textContent='知道了';dismiss.onclick=()=>bar.remove();
+  bar.replaceChildren(document.createTextNode(message),dismiss);
+  noticeTimer=setTimeout(()=>bar.remove(),6500);
+ }
+ function state(label,detail=label){
+  const source=current?.source;
+  const title=source?.title||'选择直播源';
+  const link=el('watchOfficial');
+  link.hidden=!source?.url;
+  if(source?.url)link.href=source.url;else link.removeAttribute('href');
+  el('watchName').textContent=el('activeStream').textContent=title;
+  el('watchStatus').textContent=label;
+  el('streamState').textContent=detail;
+  el('watchBar').dataset.state=label;
+  el('sourceSwitch').title=title+' · '+label;
+  const cast=!!current?.stream;
+  stop.hidden=!cast;
+  retryButton.hidden=el('watchRetry').hidden=!cast&&(!current?.source||tabOnly(current.source.kind));
+  retryButton.textContent=cast?'重新投屏':'重载';
+  el('restoreRoom').hidden=!roomSource||(!cast&&current?.source?.kind===roomSource.kind&&current?.source.id===roomSource.id);
+ }
+ function dispose(item){
+  if(!item)return;
+  item.events.abort();
+  clearTimeout(item.timeout);clearTimeout(item.retryTimer);clearTimeout(item.stallTimer);
+  item.hls?.destroy();
+  if(item.stream)for(const t of item.stream.getTracks())t.stop();
+  if(item.node.tagName==='VIDEO'){
+   item.node.pause();item.node.srcObject=null;
+   item.node.removeAttribute('src');item.node.load();
   }
-  official.onclick=e=>{if(!roomId()){e.preventDefault();status.textContent='请先填写房间号，或粘贴官方直播间的完整网址。';input.focus();return}awaitingRoom=true;guide();status.textContent='请在官方页面登录并开始播放。保留直播间，切回竞技场。'};
-  function returned(){if(!awaitingRoom||document.visibilityState==='hidden')return;awaitingRoom=false;status.textContent=supported?'点击第②步。选择正在播放的直播标签页，或只包含直播间的窗口。':unsupported;}
-  window.addEventListener('focus',returned);document.addEventListener('visibilitychange',returned);
-  function fields(){[label.textContent,input.value]=presets[select.value];links();if(select.value!=='video')label.textContent=presets[select.value][0]+'或官方直播间网址';const tabOnly=['douyin','douyu'].includes(select.value);connect.hidden=tabOnly;awaitingRoom=false;mirror.hidden=!supported;copy.hidden=supported;status.textContent=!supported?unsupported:tabOnly?'先在官方直播间登录并选择画质，再投屏该标签页。':'可连接播放器，也可投屏已登录的官方标签页。';}
-  input.oninput=links;
-  select.onchange=fields;fields();
-  let hls, capture, revision=0;
-  function clear(){revision++;capture?.getTracks().forEach(track=>track.stop());capture=null;stop.hidden=true;hls?.destroy();hls=null;screen.replaceChildren();}
-  function slate(message='已有直播在播放？选择它所在的标签页即可上屏。'){clear();const card=document.createElement('div');card.className='media-slate';card.innerHTML='<span>直 播 竞 技 场</span><strong>ARENA LIVE</strong><span></span><button type="button">进入直播</button>';card.children[2].textContent=message;card.lastChild.onclick=()=>form.requestSubmit();const btn=document.createElement('button');btn.type='button';btn.textContent='投屏正在播放的标签页';btn.onclick=()=>mirror.click();card.insertBefore(btn,card.lastChild);screen.append(card);}
-  function failure(msg){status.textContent=msg;slate(msg);}
-  stop.onclick=()=>slate();
-  function feedback(message){
-    status.textContent=message;let bar=document.getElementById('castFeedback');
-    if(!bar){bar=document.createElement('div');bar.id='castFeedback';bar.setAttribute('role','status');bar.style.cssText='position:fixed;left:50%;top:68px;transform:translateX(-50%);width:min(480px,90vw);padding:12px 16px;background:#20283a;color:white;border:1px solid #61718e;border-radius:10px;z-index:15';document.body.append(bar)}
-    bar.replaceChildren(document.createTextNode(message+' '));const dismiss=document.createElement('button');dismiss.textContent='知道了';dismiss.onclick=()=>bar.remove();bar.append(dismiss)
+  item.node.remove();
+ }
+ function cancelPending(){
+  captureAttempt++;
+  if(current?.retryTimer){
+   clearTimeout(current.retryTimer);current.retryTimer=null;
   }
-  mirror.onclick=async()=>{
-    document.getElementById('castFeedback')?.remove();
-    if(!supported){feedback('请用桌面 Chrome 或 Edge 打开竞技场，再选择正在播放的标签页。也可以在「直播源」连接官方播放器。');return}
-    const attempt=revision;awaitingRoom=false;
+  const old=pending;pending=null;dispose(old);
+ }
+ function clear(){
+  cancelPending();
+  const old=current;current=null;dispose(old);
+  screen.replaceChildren();
+  jump.hidden=true;
+  el('castFeedback')?.remove();
+ }
+ function session(source,node){
+  return {source,node,events:new AbortController()};
+ }
+ function listen(item,host,name,handler){
+  host.addEventListener(name,handler,{signal:item.events.signal});
+ }
+ // Keep level indexes from the current manifest. Never reuse them across sources.
+ function updateQuality(item){
+  if(current!==item)return;
+  const levels=item.hls?.levels||[];
+  for(const menu of qualityMenus){
+   menu.hidden=levels.length<2;
+   menu.replaceChildren();
+   if(menu.hidden)continue;
+   menu.add(new Option('自动','-1'));
+   for(let i=levels.length-1;i>=0;i--){
+    const {height,bitrate}=levels[i];
+    const duplicate=levels.some((level,index)=>index!==i&&level.height===height);
+    const size=height?height+'p':'';
+    const rate=(!height||duplicate)&&bitrate?(bitrate/1e6).toFixed(1)+' Mbps':'';
+    menu.add(new Option([size,rate].filter(Boolean).join(' · ')||'档位 '+(i+1),String(i)));
+   }
+   menu.value=String(item.hls.manualLevel??-1);
+  }
+  refreshAutoLabel(item);
+ }
+ function refreshAutoLabel(item){
+  if(current!==item||!item.hls)return;
+  const height=item.hls.levels?.[item.hls.currentLevel]?.height;
+  for(const menu of qualityMenus)if(!menu.hidden){
+   menu.options[0].text=height?'自动 · '+height+'p':'自动';
+  }
+ }
+ for(const menu of qualityMenus)menu.onchange=()=>{
+  const hls=current?.hls,level=Number(menu.value);
+  if(!hls||level!==-1&&!hls.levels[level])return;
+  // Apply at the next segment boundary to keep the current frame and audio.
+  hls.nextLevel=level;
+  for(const other of qualityMenus)other.value=String(level);
+  if(menu.id==='watchQuality')menu.blur();
+ };
+ function show(item){
+  const old=current;
+  current=item;pending=null;
+  dispose(old);
+  screen.replaceChildren(item.node);
+  updateQuality(item);
+  jump.hidden=true;
+ }
+ const button=(name,run)=>{
+  const b=document.createElement('button');b.type='button';b.textContent=name;b.onclick=run;return b;
+ };
+ function slate(source=null,message='',loading=false){
+  clear();
+  const card=document.createElement('div');card.className='media-slate';
+  const tag=document.createElement('small'),title=document.createElement('strong'),info=document.createElement('p'),actions=document.createElement('div');
+  tag.textContent='GRANDSTAND   /   LIVE';
+  const tab=source&&tabOnly(source.kind);
+  title.textContent=source?.title||'选择直播源';
+  info.textContent=message||(tab?(supported?'先打开直播间播放，再选择该标签页投屏。':unsupported):'连接官方播放器，或投屏正在播放的直播标签页。');
+  if(tab){
+   const link=document.createElement('a');link.href=source.url;link.target='_blank';link.rel='noopener noreferrer';
+   link.textContent='打开官方直播间 ↗';actions.append(link);
+  }else if(source)actions.append(button('重新连接',retry));
+  else actions.append(button('选择直播源',()=>el('settings').click()));
+  if(supported)actions.append(button('投屏到看台',cast));
+  if(source&&!tab)actions.append(button('切换直播源',()=>el('settings').click()));
+  card.append(tag,title,info,actions);
+  show(session(source,card));state(loading?'正在连接':tab?'等待投屏':source?'连接失败':'未连接',info.textContent);
+ }
+ function framePlayer(source){
+  const frame=document.createElement('iframe'),item=session(source,frame);
+  frame.className='media-live';frame.title='赛事直播播放器';
+  frame.allow='autoplay; fullscreen; encrypted-media; picture-in-picture';frame.allowFullscreen=true;
+  frame.src=embedURL(source);
+  if(source.kind==='bili')listen(item,window,'message',event=>{
+   if(current!==item||event.source!==frame.contentWindow||event.origin!=='https://www.bilibili.com')return;
+   const prefix='playerOperation-';
+   if(typeof event.data!=='string'||event.data.length>4096||!event.data.startsWith(prefix))return;
+   let data;
+   try{data=JSON.parse(event.data.slice(prefix.length));}catch{return;}
+   const labels=new Map([['playing','正在播放'],['MutePlay','静音播放'],['NotAutoPlay','点击播放'],['paused','已暂停']]);
+   const label=data?.type==='liveStateChange'
+    ?new Map([[0,'未开播'],[1,'直播中'],[2,'轮播中']]).get(Number(data.value?.status))
+    :labels.get(data?.type);
+   if(!label)return;
+   item.reported=true;
+   clearTimeout(item.timeout);
+   state(label);
+  });
+  listen(item,frame,'load',()=>{
+   if(current!==item||item.reported)return;
+   clearTimeout(item.timeout);
+   // Cross-origin load confirms the document, never the stream inside it.
+   state('官方播放器','如遇黑屏或试看限制，可重载或投屏已登录的直播间。');
+  });
+  show(item);
+  state('正在连接');
+  item.timeout=setTimeout(()=>{
+   if(item!==current)return;
+   state('等待响应','播放器响应较慢，可重载或切换到官方直播间投屏。');
+   feedback('播放器响应较慢，可在「直播源」重载或投屏。');
+  },12000);
+ }
+ function start(source){
+  cancelPending();el('castFeedback')?.remove();
+  if(tabOnly(source.kind)){slate(source);return;}
+  if(source.kind==='video')direct(source);
+  else framePlayer(source);
+ }
+ function retry(){
+  if(current?.stream){void cast();return;}
+  if(current?.source)start(current.source);
+ }
+ retryButton.onclick=retry;
+ el('restoreRoom').onclick=()=>{
+  if(!roomSource)return;
+  fields(roomSource.kind,roomSource.id);start(roomSource);
+  el('panel').hidden=true;
+ };
+ form.onsubmit=e=>{
+  e.preventDefault();
+  const source=draft();
+  if(!source){invalid();return;}
+  if(tabOnly(source.kind)){official.click();return;}
+  notice.textContent='切换仅影响你的画面。';
+  start(source);
+  if(source.kind!=='video')el('panel').hidden=true;
+ };
+ function newVideo(){
+  const video=document.createElement('video');
+  video.className='media-live';video.controls=true;video.playsInline=true;
+  video.preload='auto';
+  return video;
+ }
+ function watchVideo(item,reconnect){
+  const video=item.node;
+  const on=(name,fn)=>listen(item,video,name,()=>{if(current===item)fn();});
+  on('playing',()=>{
+   clearTimeout(item.timeout);clearTimeout(item.stallTimer);
+   if(item.retryTimer){
+    clearTimeout(item.retryTimer);item.retryTimer=null;
+    if(pending?.retries)cancelPending();
+   }
+   item.playingSince=performance.now();
+   state(item.stream?'正在投屏':'正在播放',item.detail);
+  });
+  on('pause',()=>{clearTimeout(item.stallTimer);if(!item.retryTimer&&!video.ended)state('已暂停');});
+  on('ended',()=>{clearTimeout(item.stallTimer);jump.hidden=true;state('已结束');});
+  on('waiting',()=>{
+   if(video.paused||item.retryTimer)return;
+   state('缓冲中');
+   if(!reconnect)return;
+   clearTimeout(item.stallTimer);
+   const at=video.currentTime;
+   item.stallTimer=setTimeout(()=>{
+    if(!video.paused&&!video.ended&&!video.seeking&&video.currentTime===at)reconnect();
+   },10000);
+  });
+  function edge(){
+   if(!item.hls?.latestLevelDetails?.live&&video.duration!==Infinity)return null;
+   const ranges=video.seekable;
+   if(!ranges.length)return null;
+   const end=ranges.end(ranges.length-1);
+   const sync=item.hls?.liveSyncPosition;
+   return Math.max(ranges.start(ranges.length-1),Math.min(end,Number.isFinite(sync)?sync:end-1.5));
+  }
+  function updateEdge(){
+   const live=edge();
+   jump.hidden=live===null||live-video.currentTime<4;
+  }
+  if(reconnect){
+   for(const event of ['timeupdate','progress','durationchange','seeked'])on(event,updateEdge);
+   listen(item,jump,'click',()=>{
+    const live=edge();if(live===null)return;
+    video.currentTime=live;updateEdge();void play(item);
+   });
+  }
+ }
+ async function play(item){
+  const video=item.node;
+  try{await video.play();}
+  catch(error){
+   if(current!==item||error.name!=='NotAllowedError')return;
+   if(!video.muted){
+    video.muted=true;
     try{
-      const stream=await navigator.mediaDevices.getDisplayMedia({video:{displaySurface:'browser'},audio:true,selfBrowserSurface:'exclude',monitorTypeSurfaces:'exclude'});
-      const track=stream.getVideoTracks()[0];
-      if(attempt!==revision||!['browser','window'].includes(track?.getSettings().displaySurface)){stream.getTracks().forEach(t=>t.stop());feedback('请选择直播间所在的标签页或单独窗口。');return}
-      clear();capture=stream;const video=document.createElement('video');video.className='media-live';video.controls=true;video.playsInline=true;video.srcObject=stream;screen.append(video);stop.hidden=false;
-      track.onended=()=>{if(capture===stream){slate();status.textContent='投屏已结束'}};
-      status.textContent=stream.getAudioTracks().length?'标签页已投到银幕，已共享音频。':'画面已投到银幕。请保持原直播间声音开启，或重新共享并勾选标签页音频。';await video.play().catch(()=>{status.textContent='点击银幕播放投屏画面'});
-    }catch(error){copy.hidden=false;feedback(error.name==='NotAllowedError'?'未共享画面。点「投屏」重试，选择正在播放的标签页，然后点共享。若没有弹窗，请用桌面 Chrome 或 Edge 打开。':unsupported)}
-  };
-  async function play(event){
-    event.preventDefault();const kind=select.value,v=kind==='video'?input.value.trim():roomId();
-    if(['douyin','douyu'].includes(kind)){status.textContent='请打开官方直播间并选择标签页投屏';return}
-    if(kind==='video'){try{if(new URL(v).protocol!=='https:')throw 0;}catch{status.textContent='请输入完整的 HTTPS 视频地址';return;}}
-    else if(!(kind==='youtube'?/^[\w-]{11}$/:/^[a-zA-Z0-9_]+$/).test(v)){status.textContent='请检查频道、房间号或视频 ID';return;}
-    clear();const current=revision;
-    if(kind!=='video'){
-      const frame=document.createElement('iframe');
-      frame.className='media-live';frame.title='赛事直播播放器';frame.allow='autoplay; fullscreen; encrypted-media; picture-in-picture';frame.allowFullscreen=true;
-      frame.src=kind==='bili'?'https://www.bilibili.com/blackboard/live/live-activity-player.html?cid='+encodeURIComponent(v):kind==='huya'?'https://liveshare.huya.com/iframe/'+v:kind==='youtube'?'https://www.youtube.com/embed/'+v+'?autoplay=1':'https://player.twitch.tv/?channel='+v+'&parent='+encodeURIComponent(location.hostname)+'&muted=true';
-      screen.append(frame);status.textContent='已打开官方播放器。若仍提示试看，可用上方两步投屏已登录的官方标签页。';return;
+     await video.play();
+     if(current===item)feedback('浏览器已静音起播，点播放器音量按钮可打开声音。');
+     return;
+    }catch{}
+   }
+   if(current===item)state('点击播放','请点击银幕上的播放键。');
+  }
+ }
+ async function direct(source,retries=0){
+  const video=newVideo(),item=session(source,video);
+  item.retries=retries;
+  const isHls=/\.m3u8(?:[?#]|$)/i.test(source.id);
+  const playing=current?.node.matches('.media-live');
+  const switching=playing&&!retries;
+  if(!playing)slate(source,retries?'正在重新连接，尝试 '+retries+' / 2…':'正在连接，等待首帧…',true);
+  pending=item;
+  if(switching)notice.textContent='正在检测新信号，原画面继续播放…';
+  else {
+   state(retries?'正在重连':'正在连接');
+   notice.textContent=retries?'正在重连…':'正在连接…';
+  }
+  function failed(){
+   if(item!==current&&item!==pending||item.retryTimer||item===current&&pending)return;
+   if(performance.now()-item.playingSince>30000)item.retries=0;
+   clearTimeout(item.stallTimer);
+   clearTimeout(item.timeout);
+   const message='信号不可用，请检查播放地址、网络或跨域设置。';
+   if(pending===item&&switching){
+    pending=null;dispose(item);
+    notice.textContent='新信号不可用，已保留原画面。';
+    if(el('panel').hidden)feedback(notice.textContent);
+    return;
+   }
+   if(isHls&&item.retries<2){
+    const count=item.retries+1;
+    state('正在重连','直播信号中断，正在重试 '+count+' / 2');
+    item.retryTimer=setTimeout(()=>{
+     if(item!==current&&item!==pending)return;
+     if(item===pending){pending=null;dispose(item);}
+     direct(source,count);
+    },count*1500);
+   }else {slate(source,message);notice.textContent=message;}
+  }
+  listen(item,video,'error',failed);
+  listen(item,video,'canplay',()=>{
+   if(pending!==item||item.retryTimer)return;
+   clearTimeout(item.timeout);
+   if(current?.node.tagName==='VIDEO'){
+    video.volume=current.node.volume;video.muted=current.node.muted;
+   }
+   show(item);watchVideo(item,isHls?failed:null);
+   if(!retries&&select.value==='video'&&input.value.trim()===source.id)el('panel').hidden=true;
+   notice.textContent='切换仅影响你的画面。';
+   state('正在起播');
+   void play(item);
+  });
+  item.timeout=setTimeout(failed,15000);
+  try{
+   if(isHls){
+    const native=video.canPlayType('application/vnd.apple.mpegurl');
+    // Chromium can advertise "maybe" even when its native HLS pipeline stalls.
+    const Hls=native==='probably'?null:await loadHls().catch(()=>null);
+    if(pending!==item||item.retryTimer)return;
+    if(!Hls?.isSupported()){
+     if(native)video.src=source.id;else failed();
+     return;
     }
-    const video=document.createElement('video');video.className='media-live';video.controls=true;video.playsInline=true;screen.append(video);
-    video.onerror=()=>{if(current===revision)failure('信号不可用，请检查地址或更换信号源');};
-    video.onplaying=()=>status.textContent='正在播放';
-    try{
-      if(/\.m3u8(?:[?#]|$)/i.test(v)&&!video.canPlayType('application/vnd.apple.mpegurl')){
-        if(!window.Hls)await new Promise((resolve,reject)=>{const s=document.createElement('script');s.src=new URL('./vendor/hls.min.js',import.meta.url);s.onload=resolve;s.onerror=reject;document.head.append(s);});
-        if(current!==revision)return;
-        if(!window.Hls.isSupported())throw Error();
-        hls=new window.Hls();hls.on(window.Hls.Events.ERROR,(_,data)=>{if(data.fatal&&current===revision)failure('直播加载失败，请检查跨域设置或更换信号源');});hls.loadSource(v);hls.attachMedia(video);
-      }else video.src=v;
-      status.textContent='正在连接';await video.play().catch(()=>{if(current===revision)status.textContent='请点击播放器开始播放';});
-    }catch{if(current===revision)failure('当前设备无法播放该直播源');}
+    const hls=item.hls=new Hls({lowLatencyMode:true,backBufferLength:30});
+    hls.on(Hls.Events.ERROR,(_,data)=>{if(data.fatal)failed();});
+    if(Hls.Events.LEVELS_UPDATED)hls.on(Hls.Events.LEVELS_UPDATED,()=>updateQuality(item));
+    if(Hls.Events.LEVEL_SWITCHED)hls.on(Hls.Events.LEVEL_SWITCHED,()=>refreshAutoLabel(item));
+    hls.loadSource(source.id);hls.attachMedia(video);
+   }else video.src=source.id;
+  }catch{failed();}
+ }
+ function endCast(){
+  if(!current?.stream)return;
+  const previous=current.previous;
+  clear();
+  notice.textContent='投屏已结束。';
+  if(previous)start(previous);else slate();
+ }
+ stop.onclick=endCast;
+ async function cast(){
+  el('castFeedback')?.remove();
+  if(!supported){feedback(unsupported);return;}
+  if(pending&&current?.node.matches('.media-slate'))slate(current.source,'连接已取消，可重新连接。');
+  else cancelPending();
+  const token=captureAttempt;
+  try{
+   const stream=await navigator.mediaDevices.getDisplayMedia({
+    video:{displaySurface:'browser'},audio:true,selfBrowserSurface:'exclude',monitorTypeSurfaces:'exclude'
+   });
+   const track=stream.getVideoTracks()[0];
+   if(token!==captureAttempt||!['browser','window'].includes(track?.getSettings().displaySurface)){
+    stream.getTracks().forEach(t=>t.stop());
+    if(token===captureAttempt)feedback('请选择直播标签页或单独的直播窗口。');
+    return;
+   }
+   const video=newVideo(),item=session({kind:'cast',title:'本机投屏'},video);
+   item.previous=current?.stream?current.previous:current?.source;
+   item.stream=stream;
+   item.detail=stream.getAudioTracks().length?'已共享标签页音频。':'未共享音频，请保留原直播间声音或重新投屏。';
+   listen(item,track,'ended',()=>{if(current===item)endCast();});
+   video.srcObject=stream;
+   show(item);watchVideo(item);
+   el('panel').hidden=true;
+   state('正在投屏',item.detail);
+   if(!stream.getAudioTracks().length)feedback(item.detail);
+   void play(item);
+  }catch(error){
+   if(token!==captureAttempt)return;
+   el('copyArena').hidden=false;
+   feedback(error.name==='NotAllowedError'?'未共享画面，可点「投屏」重新选择直播标签页。':unsupported);
   }
-  form.onsubmit=play;slate();return {cast:()=>mirror.click(),play:()=>form.requestSubmit(),stop:()=>slate(),setSource:(p,r)=>{if(p)select.value=p;fields();if(r!=null){input.value=r;links()}}};
+ }
+ mirror.onclick=cast;
+ function reset(){
+  roomSource=null;fields('huya');slate();
+ }
+ reset();
+ return {cast,retry,feedback,stop:reset,openRoom(kind,id){
+  const source=parseSource(kind,String(id));
+  if(!source)return;
+  roomSource=source;fields(kind,id);start(source);
+ }};
 }

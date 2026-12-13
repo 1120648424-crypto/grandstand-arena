@@ -1,0 +1,366 @@
+/* Shared controls for the lobby, venue and cinema. */
+:root {
+  --ink:#f2f5fa; --dim:#a5b1c5; --surface:#121924; --line:#2b3546;
+  --accent:#ff914d; --mint:#81decb;
+  --bar:68px; --gutter:clamp(12px,2vw,32px);
+}
+.ui-icon { width:19px; height:19px; fill:none; stroke:currentColor; stroke-width:1.75;
+  stroke-linecap:round; stroke-linejoin:round; flex:none; vertical-align:middle; }
+[data-icon=more] .ui-icon { stroke-width:3.25 }
+:is(.home-nav,.arena-header,.arena-footer,.shell-pop,#walking,#gameHud,.phrase-suggestions) button {
+  display:inline-flex; align-items:center; justify-content:center; gap:7px;
+  white-space:nowrap; border:0; border-radius:9px; background:transparent;
+  color:#dbe3ef; padding:0 10px; height:38px; font:600 14px system-ui,sans-serif;
+}
+:is(.home-nav,.arena-header,.arena-footer,.shell-pop,#walking,#gameHud,.phrase-suggestions) button:hover:enabled {
+  background-color:#ffffff13; color:white;
+}
+button:focus-visible, select:focus-visible { outline:2px solid var(--accent); outline-offset:2px }
+
+/* Admission and match schedule */
+#home { background:#0b1018; padding:22px clamp(16px,4vw,48px) 48px; color:var(--ink) }
+.home-bg { background:radial-gradient(ellipse at top,#22273555,transparent 70%) }
+.home-bg::after,.promo-kicker,.promo-caption { display:none }
+.home-nav { margin-bottom:22px }
+.home-hero {
+  grid-template-columns:minmax(0,1fr) clamp(346px,36vw,406px); align-items:stretch;
+  gap:0; background:var(--surface); border-radius:20px; border:1px solid var(--line);
+  overflow:hidden; margin-bottom:30px;
+}
+#homePromo { grid-column:1; grid-row:1; border:0; border-radius:0; min-height:410px }
+.promo-shade { background:linear-gradient(90deg,#060c16bc,transparent 85%),linear-gradient(0deg,#060b13ca,transparent 42%) }
+#homePromo .scene-content { top:42%; transform:translateY(-50%); padding:0 clamp(24px,3.4vw,48px) }
+#homePromo .home-sub { margin-top:16px; color:#e4e8ef }
+.promo-controls { border:0; background:none; padding:20px clamp(22px,3vw,42px) }
+.promo-controls button { background:#0d131da6; color:white; border-radius:24px; padding:7px 14px }
+.home-hero-main { position:relative; display:flex; align-items:center; border-left:1px dashed #495163 }
+.home-hero-main::before,.home-hero-main::after {
+  position:absolute; content:""; width:24px; height:24px; background:#0b1018;
+  border:1px solid var(--line); border-radius:50%; left:-13px; top:-14px; z-index:2;
+}
+.home-hero-main::after { top:auto; bottom:-14px }
+.home-form { width:100%; padding:clamp(19px,2.25vw,32px); background:none; border:none }
+.entry-heading { font-size:21px; margin:0 0 20px; display:flex; gap:10px; align-items:center }
+.entry-heading .ui-icon { width:24px; height:24px; color:var(--accent); transform:rotate(-12deg) }
+.home-tabs { padding:4px; gap:0; margin-bottom:20px; border-radius:11px; background:#090f18 }
+.home-tab { font-weight:600; padding:8px 2px; border:0 }
+.home-tab.active { background:#283344; color:var(--ink) }
+.home-panel { gap:16px }
+.home-panel label { color:#bfc9d9; font-size:13px }
+.home-panel :is(input,select) { border-color:#313d50; background:#0c121c; height:42px; font-size:14px }
+.home-panel button.primary { background:var(--accent); height:46px; margin-top:4px }
+.home-schedule-head { align-items:center; margin-bottom:14px }
+.home-schedule-head h2 { font-size:20px }
+#homeSchedule { grid-template-columns:repeat(2,minmax(0,1fr)); gap:1px; background:var(--line); border:1px solid var(--line); border-radius:15px; overflow:hidden }
+#homeSchedule .sched-card {
+  display:grid; gap:6px 14px; grid-template-columns:82px 1fr auto; align-items:center;
+  background:#111823; border:0; border-radius:0; padding:18px 22px;
+}
+#homeSchedule .sched-top { grid-row:1/3; flex-direction:column-reverse; align-items:flex-start; gap:8px; margin:0 }
+#homeSchedule .sched-cat { padding:0; background:none }
+#homeSchedule .sched-match { grid-column:2/-1; grid-row:1; margin:0; gap:12px }
+#homeSchedule .sched-match b { flex:0 1 auto; white-space:normal; overflow-wrap:anywhere; text-align:left }
+#homeSchedule .sched-event { min-height:0; margin:0; font-size:12px }
+#homeSchedule .sched-date { color:#99a6ba; font-size:12px }
+@media (max-width:940px) {
+  #homeSchedule { grid-template-columns:1fr }
+}
+@media (max-width:760px) {
+  #home { padding:12px 14px 32px }
+  .home-nav { margin-bottom:12px }
+  .home-nav-right { gap:0 }
+  .home-nav-right button { font-size:13px; padding:0 6px; gap:5px }
+  .home-nav .brand small,.entry-heading,#homePromo .home-sub { display:none }
+  .home-hero { grid-template-columns:1fr; margin-bottom:22px; border-radius:15px }
+  #homePromo { min-height:clamp(174px,43vw,240px) }
+  #homePromo .scene-content { top:38%; padding:0 20px }
+  #homePromo .home-title { font-size:clamp(31px,7vw,42px); margin:0 }
+  .promo-controls { padding:10px 14px }
+  .promo-controls button { padding:5px 11px }
+  .home-hero-main { border:0; border-top:1px dashed #414d60 }
+  .home-hero-main::after { top:-14px; bottom:auto; left:auto; right:-13px }
+  .home-form { padding:16px }
+  .home-tabs { margin-bottom:14px }
+  .home-tab { font-size:12px }
+  .home-panel { gap:10px }
+  .home-schedule-head h2 { font-size:17px }
+  #homeSchedule .sched-card { grid-template-columns:60px 1fr auto; padding:15px 12px; gap:6px 10px }
+  #homeSchedule .sched-match { gap:7px; font-size:14px }
+  #homeSchedule .sched-date { font-size:11px }
+}
+
+/* Place venue controls outside the playing surface. */
+#home:not([hidden]) ~ :is(.arena-header,.arena-footer,#walking,#stage,#gameHud) { visibility:hidden }
+#presence { max-width:16vw; overflow:hidden; text-overflow:ellipsis }
+#roomTools #presence { max-width:none; white-space:normal }
+#roomCodeBar { border-color:#404d60; background:#101824ed; padding:6px 10px; font-size:13px; gap:8px }
+#roomCodeBar button { font-size:13px; padding:5px 8px }
+#roomCodeBar b { flex-shrink:0 }
+#roomCodeBar button:last-child { background:transparent; border-color:transparent; color:var(--dim) }
+
+.arena-header,.arena-footer {
+  flex-wrap:nowrap; gap:8px; padding:0 var(--gutter); background:#0e141e;
+  border-color:var(--line); overflow:visible;
+}
+.hall-controls,#hallLinks,.watch-club,.seat-controls,#playerTools,.navigation-pad {
+  display:flex; align-items:center; gap:4px;
+}
+.arena-header { z-index:7 }
+#exitArena { font-size:19px; padding-left:2px; margin-right:8px; font-weight:800 }
+#exitArena .ui-icon { color:var(--accent); width:22px; height:22px }
+.hall-controls { margin-right:auto; gap:8px }
+.hall-controls select {
+  border:1px solid var(--line); border-radius:9px; font-size:13px;
+  height:34px; padding:0 7px; background:#192230;
+}
+#presence { display:flex; align-items:center; gap:7px; font-size:12px; color:var(--dim); margin-left:8px }
+#presence::before { content:""; width:6px; height:6px; border-radius:50%; background:var(--mint) }
+#hallLinks:empty,body.playing .watch-club { display:none }
+.arena-header #castNow,.arena-header #fanToggle,.arena-header #companionToggle {
+  background:transparent; color:var(--ink); border:0; font-size:14px; font-weight:600;
+  border-radius:9px; box-shadow:none; padding:0 9px;
+}
+.watch-club,#playerTools { padding-left:10px; border-left:1px solid var(--line) }
+.arena-header #fanToggle,.arena-header #acDock { position:relative; inset:auto!important; opacity:1 }
+.arena-header #acDock:not([hidden]) { display:block }
+.arena-header #companionToggle svg { width:33px; height:33px }
+.arena-header #companionToggle small { display:none }
+.arena-header #acBubble { right:0; left:auto; top:calc(100% + 8px); border-radius:14px 4px 14px 14px }
+.arena-header #roomMenu { width:36px; padding:0 }
+.arena-header :is(#castNow,#companionToggle,#fanToggle):hover { background:#ffffff13 }
+.arena-header [aria-expanded=true] { color:var(--accent)!important }
+body:not(.playing):not(.seat-cinema) :is(#stage,#effects) { bottom:var(--bar) }
+.arena-footer { height:var(--bar); gap:clamp(6px,1.2vw,20px); justify-content:space-between }
+.arena-footer #autoSeat { background:var(--accent); color:#1d110b; padding:0 18px; font-weight:800 }
+.arena-footer #autoSeat:hover:enabled { background:#ffab75 }
+#autoSeat:disabled { background:#233044; color:#abbacf }
+#seatStatus { font:12px system-ui; color:var(--dim); white-space:nowrap; letter-spacing:0 }
+.arena-footer #memes {
+  position:static; flex:1; min-width:0; max-width:540px; height:40px; overflow:visible; gap:0;
+  background:#192230; border:1px solid #29364a; border-radius:11px; padding:0 4px; opacity:1;
+}
+#memes #chatToggle { flex:1; min-width:0; justify-content:flex-start; color:var(--dim) }
+#memes #browsePhrases { background:none; border:0; color:#ffb27e; font-weight:600 }
+.arena-footer .actions { order:0; width:auto; flex:none; gap:2px; overflow:visible }
+.arena-footer .actions button,#playerTools button { width:38px; flex:none; padding:0 }
+.arena-footer .actions [data-type] { font-size:21px }
+#playerTools #danmuToggle { font-weight:800; color:var(--mint) }
+#danmuToggle[aria-pressed=false],#playerTools #danmuToggle[aria-pressed=false],#mute[aria-pressed=true] {
+  text-decoration:line-through; color:#8694a9;
+}
+#mute[aria-pressed=true]::after { position:absolute; content:""; width:26px; height:2px; transform:rotate(-45deg); background:currentColor }
+#crowdMuteState { position:absolute; clip-path:inset(50%); width:1px; height:1px; overflow:hidden }
+
+/* Compact menus and contextual actions */
+.shell-pop,.phrase-pop,aside {
+  background:#151e2c; color:var(--ink); border:1px solid #35435a;
+  border-radius:15px; box-shadow:0 16px 56px #02050c77;
+}
+.shell-pop {
+  position:fixed; inset:70px var(--gutter) auto auto; padding:7px;
+  width:200px; margin:0; max-height:calc(100dvh - 82px); overflow-y:auto;
+}
+.shell-pop:popover-open { display:grid; gap:3px }
+aside:is(#statsPanel,#gamesPanel,#chatPanel,#panel) {
+  top:74px; right:var(--gutter); max-width:calc(100vw - 2 * var(--gutter));
+  max-height:calc(100dvh - var(--bar) - 84px);
+}
+aside:is(#statsPanel,#gamesPanel,#chatPanel,#panel) h2 {
+  display:flex; align-items:center; justify-content:space-between; margin:0 0 15px; font-size:19px;
+}
+aside:is(#statsPanel,#gamesPanel,#chatPanel,#panel) h2 button {
+  background:transparent; border:0; color:var(--dim); font-size:13px; padding:6px;
+}
+#roomTools button { justify-content:flex-start; gap:12px; padding:0 14px }
+#playerTools button span:not(#crowdMuteState) { display:none }
+#roomTools #danmuToggle { gap:0; padding-left:45px }
+#roomTools #danmuToggle::after { content:" · 开"; white-space:pre }
+#roomTools #danmuToggle[aria-pressed=false]::after { content:" · 关" }
+#movementHelp { width:min(300px,92vw); padding:18px; font-size:14px }
+#movementHelp p { color:var(--dim); line-height:1.6; margin:6px 0 }
+#movementHelp #look { position:static }
+#reactionMenu { inset:auto var(--gutter) calc(var(--bar) + 8px) auto; width:min(276px,94vw);
+  grid-template-columns:repeat(2,1fr); max-height:calc(100dvh - var(--bar) - 20px) }
+#reactionMenu button { font-size:14px; justify-content:center; background-color:#202c3e; gap:4px }
+#reactionMenu button:hover { background-color:#39465b }
+#reactionMenu [aria-label]::after { content:attr(title) }
+.phrase-pop { bottom:calc(var(--bar) + 8px); max-height:calc(100dvh - var(--bar) - 22px) }
+.phrase-suggestions { display:flex; gap:4px; align-items:center }
+#quickStrip button { background:#28364a; max-width:100%; display:block }
+#walking {
+  bottom:calc(var(--bar) + 16px); left:var(--gutter); align-items:flex-start;
+  flex-direction:column; gap:8px;
+}
+.navigation-pad,#walkToggle,#showTools,body:not(.playing) #gameHud {
+  background:#0e1622eb; border:1px solid #ffffff29; border-radius:13px; padding:6px;
+  box-shadow:0 4px 16px #04091133;
+}
+#walking #showTools { display:none }
+#walking #walkToggle { min-width:0; padding:0 15px }
+#walkTools button { width:34px; height:34px; font:bold 13px ui-monospace,monospace; background:#273244; border-radius:7px }
+#walking #mouseLookToggle { height:34px; padding:0 9px; font-size:13px }
+#walking #mouseLookToggle[aria-pressed=true] { color:var(--mint); background:transparent }
+#walking #mouseLookToggle:hover { background:#ffffff18 }
+body:not(.playing):not(.seat-cinema) #gameHud:not([hidden]) {
+  display:flex; align-items:center; gap:8px; right:var(--gutter); bottom:calc(var(--bar) + 16px);
+}
+#gameHud #gamesToggle { color:#cdd7e8; padding:0 5px; vertical-align:middle; height:34px }
+#gamesToggle svg { width:22px; height:22px }
+body:not(.playing) #gameHud .game-buttons { margin:0; gap:3px }
+body:not(.playing) #gameHud button { font-size:13px; height:34px }
+body:not(.playing) #gameFeedback:not(:empty) {
+  position:absolute; right:0; bottom:calc(100% + 6px); padding:6px 10px; background:#101824f5; border-radius:10px; width:max-content;
+}
+body.playing #gameHud button:not(.game-primary) { background:#253249 }
+body.playing #gameHud #gamesToggle { min-height:28px; height:28px; margin-right:6px; background:none }
+.seat-cinema :is(.arena-header,.arena-footer) { opacity:1; background:#0c121cee }
+.seat-cinema[data-controls-hidden]:not(:has(:popover-open,aside:not([hidden]),#acBubble:not([hidden]),.arena-header :focus-visible,.arena-footer :focus-visible)) :is(.arena-header,.arena-footer) {
+  opacity:0; pointer-events:none;
+}
+.seat-cinema .navigation-pad { display:none }
+.seat-cinema #walking { bottom:calc(var(--bar) + 12px); left:var(--gutter); flex-direction:row }
+.seat-cinema #walking #showTools { display:inline-flex; width:38px }
+.seat-cinema #seatCat { right:var(--gutter); left:auto; bottom:calc(var(--bar) + 12px) }
+@media (max-width:1120px) {
+  #seatStatus { display:none }
+  .arena-header { gap:4px }
+  .arena-header #exitArena { margin-right:0 }
+}
+@media (max-width:979px) {
+  #openSeatMap span,#mouseLookToggle span { display:none }
+  .arena-footer .actions button,#playerTools button { width:34px }
+  #playerTools { padding-left:5px; gap:0 }
+  .arena-footer #autoSeat { padding:0 11px }
+  #memes button { padding:0 8px }
+  #gameHudTitle { font-size:12px }
+}
+@media (max-width:850px) {
+  #memes #chatToggle { font-size:13px; gap:5px }
+}
+@media (max-width:760px) {
+  .arena-header #exitArena span,.arena-header #castNow span,.arena-header #fanToggle span,#companionToggle span { display:none }
+  .arena-header :is(#castNow,#fanToggle,#companionToggle,#roomMenu,#exitArena) { width:36px; padding:0 }
+  .watch-club { gap:2px; padding:0; border:0 }
+  body:not(.playing) #gameHudTitle { display:none }
+}
+@media (max-width:650px) {
+  :root { --bar:60px; --gutter:9px }
+  #roomTools #presence { padding:8px 4px; border-bottom:1px solid var(--line) }
+  .arena-footer #browsePhrases span { display:none }
+  .hall-controls,.arena-header,.seat-controls,.arena-footer { gap:3px }
+  .hall-controls #venueTheme,.hall-controls #roomCapacity { min-height:34px; padding:0 3px; font-size:12px }
+  .arena-footer #autoSeat { font-size:13px; margin:0; padding:0 9px }
+  #openSeatMap { width:34px; padding:0 }
+  .arena-footer #memes { padding:0; max-width:260px }
+  #memes #browsePhrases,#memes #chatToggle { padding:0; min-width:32px; height:36px }
+  #playerTools { padding:0; border:none }
+  #walking { bottom:calc(var(--bar) + 10px) }
+  .navigation-pad { flex-direction:column-reverse; align-items:flex-start; background:none; border:none; padding:0; box-shadow:none }
+  #walking #mouseLookToggle,#walking #mouseLookToggle[aria-pressed=true] { background:#101824ed; padding:0 8px }
+  #mouseLookToggle span { display:inline; font-size:12px }
+  #walkTools:not([hidden]) { display:grid; grid-template-columns:repeat(3,1fr); gap:3px }
+  #walkTools [data-step=forward] { grid-column:2; grid-row:1 }
+  #walkTools [data-step=left] { grid-column:1; grid-row:2 }
+  #walkTools [data-step=back] { grid-column:2; grid-row:2 }
+  #walkTools [data-step=right] { grid-column:3; grid-row:2 }
+  #walkTools button { background:#121c2cea; border:1px solid #ffffff36; width:37px; height:37px; font-size:0 }
+  #walkTools button::after { font:18px system-ui }
+  [data-step=left]::after { content:"←" }
+  [data-step=forward]::after { content:"↑" }
+  [data-step=back]::after { content:"↓" }
+  [data-step=right]::after { content:"→" }
+  body:not(.playing):not(.seat-cinema) #gameHud:not([hidden]) { bottom:calc(var(--bar) + 10px); gap:2px; padding:4px; max-width:calc(100vw - 146px) }
+  body:not(.playing) #gameHud button { flex:none; padding:0 7px; font-size:12px }
+  body:not(.playing) #gameHud .game-buttons { flex-direction:column-reverse }
+  body:not(.playing) #gameHud #hudSports button { flex:none }
+  .seat-cinema #seatCat canvas { width:68px; height:76px }
+}
+@media (max-width:419px), (min-width:651px) and (max-width:695px) {
+  #chatToggle span { display:none }
+  #memes #chatToggle { justify-content:center }
+}
+@media (max-width:380px) {
+  :root { --gutter:5px }
+  .arena-header :is(#castNow,#fanToggle,#companionToggle,#roomMenu,#exitArena) { width:30px }
+  .arena-header,.watch-club,.arena-footer,.seat-controls,.arena-footer .actions { gap:1px }
+  .arena-footer #autoSeat { padding:0 6px }
+  .arena-footer .actions button,#playerTools button,#openSeatMap { width:32px }
+}
+@media (prefers-reduced-motion:reduce) {
+  .home-hero,.home-nav,.home-schedule { animation:none }
+}
+#homeSchedule .sched-card{position:relative;text-align:left;white-space:normal;min-width:0;padding-right:32px;color:var(--ink);transition:background .17s}
+#homeSchedule .sched-card::after{content:'›';position:absolute;right:13px;font-size:22px;color:#92a2b7}
+#homeSchedule .sched-card:is(:hover,:focus-visible){background:#192638;box-shadow:inset 3px 0 var(--accent)}
+#homeSchedule .sched-card:is(:hover,:focus-visible)::after{color:var(--accent)}
+#fixturePreview{width:min(465px,94vw);max-width:94vw;max-height:90dvh;overflow:auto;padding:clamp(15px,4vw,26px);border:1px solid #3a495e;border-radius:22px;background:radial-gradient(ellipse at 100% 0,#2c3546,transparent 60%),#101824;color:#eff4fc;text-align:left;box-shadow:0 15px 85px #0008;overflow-wrap:anywhere}
+#fixturePreview::backdrop{background:#070c15cc}
+.fixture-top,.fixture-saved,#fixtureForm div,.fixture-duel{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.fixture-top small,#fixtureScore,#fixtureVS{color:#ffab71;font-weight:800}
+#fixturePreview button{padding:8px 13px;font-size:14px}
+#fixturePreview #fixtureClose{background:none;border:0;font-size:24px;line-height:1}
+#fixturePreview h2{font-size:22px;margin:8px 0 18px}
+.fixture-duel b{flex:1;text-align:center;font-size:clamp(16px,4vw,21px)}
+#fixtureTime{text-align:center}
+#fixturePreview p,.fixture-saved{font-size:13px;color:#b0bfd3;line-height:1.65;margin:9px 0}
+.fixture-pick{background:#0a111d99;padding:16px;border:1px solid #364257;border-radius:14px;text-align:center}
+.fixture-pick h3{font-size:14px;letter-spacing:2px;margin:0 0 6px}
+#fixtureScore{font:850 34px system-ui}
+#fixtureForm input{width:26%;min-width:0;padding:8px 2px;border:1px solid #42516a;border-radius:9px;background:#19273a;color:#fff;text-align:center;font:700 17px system-ui}
+#fixtureForm button{flex:1;white-space:nowrap}
+#fixturePreview .fixture-saved{margin:8px 0 0;justify-content:center}
+#fixturePreview #fixtureDelete{background:none;color:#ffbe92;border:none}
+#fixtureEnter{width:100%;margin-top:14px}
+#fixturePreview [hidden],#highlightSource[hidden]{display:none}
+
+/* Keep the first reaction readable even when the others move into the menu. */
+.arena-footer .actions #smokeAction {
+  position:relative;
+  overflow:hidden;
+  color:#ffb280;
+  background:#35241e;
+  border:1px solid #9a5736;
+  font-size:13px;
+  font-weight:700;
+  gap:4px;
+}
+#smokeAction .ui-icon { display:none }
+@media (min-width:960px) {
+  .arena-footer .actions #smokeAction { width:74px; font-size:14px }
+  #smokeAction .ui-icon { display:block; width:18px; height:18px }
+}
+.arena-footer .actions #smokeAction:is(:hover,[aria-busy]) { background:#593221; color:#ffdfbf }
+#smokeAction[aria-busy]::after {
+  content:"";
+  position:absolute;
+  bottom:0;
+  inset-inline:0;
+  height:3px;
+  background:#ff9857;
+  transform-origin:left;
+  transform:scaleX(var(--remaining,1));
+}
+#smokeView {
+  position:absolute;
+  bottom:0;
+  right:clamp(10px, 16vw, 205px);
+  width:min(460px,76vw,56vh);
+  height:auto;
+  pointer-events:none;
+}
+.seat-cinema #smokeView { right:max(7%, 50px); bottom:var(--bar) }
+@media (max-width:650px) {
+  #smokeView { right:11%; bottom:36px; mask-image:linear-gradient(black 84%,transparent) }
+  .seat-cinema #smokeView { mask-image:none }
+}
+#smokeView[hidden] { display:none }
+.reaction-effect--smoke {
+  display:flex;
+  min-width:0;
+  padding:4px 9px;
+  gap:5px;
+  bottom:24%;
+  left:42%;
+}
+.reaction-effect--smoke .reaction-effect__symbol { font-size:17px }
+.reaction-effect--smoke .reaction-effect__label { font-size:13px }

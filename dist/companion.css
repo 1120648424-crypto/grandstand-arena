@@ -1,0 +1,111 @@
+#acDock{position:fixed;left:14px;top:82px;z-index:7}
+body.playing #acDock,#acDock:has([aria-expanded=true]){display:none}
+.seat-cinema #acDock{z-index:46;opacity:.68}
+.seat-cinema #acDock:is(:hover,:focus-within,:has(#acBubble:not([hidden]))){opacity:1}
+#companionToggle{display:flex;align-items:center;gap:5px;padding:2px 12px 2px 4px;border-radius:30px;background:#101725e8;border-color:#46556a;box-shadow:0 5px 18px #03060d50;font:bold 15px system-ui}
+#companionToggle:hover{border-color:#ffa357}
+#companionToggle small{display:block;font-size:10px;color:#ffc18d}
+#companionToggle svg{width:48px;height:48px}
+#acBubble{position:absolute;top:100%;margin-top:7px;left:2px;width:max-content;max-width:min(220px,72vw);font:14px/1.5 system-ui;padding:9px 13px;border-radius:4px 14px 14px;background:#fff1db;color:#231c23;box-shadow:0 4px 15px #10141f44;pointer-events:none}
+#companionPanel{--mint:#62e5cd;--amber:#ffa361;width:min(374px,calc(100vw - 24px));height:min(580px,calc(100dvh - 92px));max-height:none;top:76px;right:12px;z-index:56;border:1px solid #445067;border-radius:20px;padding:0 14px 14px;background:#111724;color:#edf1f8;box-shadow:0 14px 44px #0007;font:14px/1.5 system-ui}
+#companionPanel:not([hidden]){display:flex;flex-direction:column;gap:11px}
+#companionPanel>*{flex-shrink:0}
+#companionPanel :is(button,input,select){font:inherit;min-width:0;padding:6px 8px;border-radius:9px}
+#companionPanel :is(input,select){color:#edf1f8;background:#101623;border:1px solid #343f55;color-scheme:dark}
+#companionPanel :is(button,input,select):focus-visible{outline:2px solid var(--amber);outline-offset:1px}
+.ac-header{display:flex;align-items:center;gap:8px;padding:8px 13px 0;margin:0 -14px;background:radial-gradient(70% 180% at 0 0,#5c3b30,transparent)}
+.ac-header svg{width:64px;height:64px}
+.ac-header strong{font-size:19px}
+.ac-header span{border-radius:5px;color:#ffd7ab;background:#fe9a541c;padding:2px 6px;margin-left:8px;font-size:11px}
+#acStatus{display:block;color:#afbcd1;margin-top:2px}
+#companionPanel #acQuiet{margin-left:auto;font-size:12px;padding:4px 6px}
+#companionPanel button[aria-pressed=true]{color:var(--mint);background:#183135;border-color:#2a736d}
+#companionPanel .dismiss{font-size:24px;line-height:1;background:none;border:none;color:#c1cada;padding:4px}
+.ac-match{padding:11px 10px;border-radius:14px;background:#1c2435;border:1px solid #2d394f;font-size:12px;font-variant-numeric:tabular-nums}
+.ac-setup,.ac-score,.ac-support,#acOdds,.ac-prompts,#acForm{display:flex;gap:6px;align-items:center;justify-content:space-between}
+#companionPanel .ac-setup select{padding:5px 2px;max-width:44%}
+#acFormat{flex-shrink:0}
+#acFixtures{flex:1;text-overflow:ellipsis}
+#acClock{color:#bbc6d9;white-space:nowrap}
+#companionPanel #acMinute{width:37px;padding:5px 0;margin:0 3px;text-align:center}
+.ac-score{margin:10px 0 6px;gap:4px}
+#companionPanel .ac-score input{font-weight:bold;text-align:center;flex:1;font-size:14px;padding:5px 2px}
+#companionPanel .ac-score input[type=number]{font:700 21px ui-monospace,monospace;flex:0 0 46px}
+#companionPanel input[type=number]{appearance:textfield}
+#companionPanel input::-webkit-inner-spin-button{appearance:none}
+.ac-support{font-size:11px;color:#a4b2c9}
+#companionPanel .ac-support button{width:25%;padding:3px;background:transparent}
+.ac-bar{display:flex;gap:0;height:6px;overflow:hidden;border-radius:5px;margin:12px 0 6px}
+.ac-bar i{background:var(--amber);transition:width .35s}
+.ac-bar i:nth-child(2){background:#939db4}
+.ac-bar i:last-child{background:var(--mint)}
+#acOdds{font-weight:600;color:#bcc5d8}
+#acOdds span:first-child{color:var(--amber)}
+#acOdds span:last-child{color:var(--mint)}
+#companionPanel #acLog{flex:1 1 auto;min-height:92px;overflow:auto;overscroll-behavior:contain;padding-right:3px}
+#acLog p{margin:0 0 8px;padding:9px 12px;background:#242e42;width:fit-content;max-width:92%;border-radius:3px 13px 13px;overflow-wrap:anywhere;white-space:pre-line}
+#acLog p.mine{margin-left:auto;background:#1a413f;color:#d2fff3;border-radius:13px 3px 13px 13px}
+#acLog p.pending{color:#ffbf91}
+#companionPanel .ac-prompts button{flex:auto;font-size:12px;padding:6px 2px;background:transparent;border-radius:20px}
+#acInput{flex:1}
+#companionPanel #acForm button{background:#ffa361;color:#1c1520;font-weight:bold;padding:7px 14px;border:0}
+@media(max-width:560px){
+  #acDock{top:72px;left:7px}
+  body:not(.seat-cinema):has(#roomCodeBar) #acDock{top:141px}
+  #companionToggle{padding:1px}
+  #companionToggle span{display:none}
+  #companionPanel{right:6px;width:calc(100vw - 12px);padding-inline:10px}
+  .ac-header{margin-inline:-10px}
+}
+@media(max-height:580px){#companionPanel{top:6px;height:calc(100dvh - 12px)}}
+@media(prefers-reduced-motion:no-preference){
+  .ac-eyes{transform-origin:60px 51px;animation:ac-blink 4s infinite}
+  .ac-paw{transform-origin:89px 107px;animation:ac-wave 5s infinite}
+  #companionToggle:hover svg,.ac-header.thinking svg,#acDock:has(#acBubble:not([hidden])) svg{animation:ac-bounce .62s ease-in-out infinite alternate}
+  @keyframes ac-blink{0%,92%,96%,100%{transform:scaleY(1)}94%{transform:scaleY(.07)}}
+  @keyframes ac-wave{0%,14%,28%,100%{transform:rotate(0)}7%,21%{transform:rotate(-27deg)}}
+  @keyframes ac-bounce{to{transform:translateY(-4px) rotate(-5deg)}}
+}
+@media(prefers-reduced-motion:reduce){.ac-bar i{transition:none}}
+
+#companionPanel :is(#acAddLeft,#acAddRight){width:31px;font-weight:bold;background:#2b364c;color:#fff}
+#companionPanel #acPlay{color:#ffc28c;border-color:#895338;background:#39291f}
+#acGuess{font-size:12px;background:#202c40;border-radius:10px;padding:6px 8px}
+#acGuess>div{display:flex;gap:5px;margin-top:5px}
+#companionPanel #acGuess button{padding:3px 7px;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#acGuess span{overflow-wrap:anywhere}
+#companionPanel .ac-prompts{gap:4px}
+@media(max-width:360px){#companionPanel .ac-prompts button{font-size:11px}}
+.ac-forecast{display:flex;align-items:center;gap:13px;color:#a4b2c9}
+#acOdds{flex:1}
+#companionPanel{height:min(635px,calc(100dvh - 90px))}
+#companionPanel .ac-nav{display:flex;gap:4px;border-bottom:1px solid #324156}
+#companionPanel .ac-nav button{flex:auto;background:none;color:#aebdd4;font-size:13px;border:0;border-bottom:2px solid transparent;border-radius:0}
+#companionPanel .ac-nav [aria-pressed=true]{color:var(--amber);border-color:var(--amber);font-weight:700}
+#acCount{font:12px ui-monospace,monospace}
+#companionPanel:is([data-page="picks"],[data-page="api"])>:is(.ac-match,#acDiscuss,#acLog,#acForm,#acGuess,.ac-prompts),
+#companionPanel.ac-discussing>:is(.ac-match,.ac-prompts){display:none}
+#companionPanel :is(#acPicks,#acConfig){flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+#acPicks p{color:#a6b7cc;margin:0 2px 10px;font-size:12px}
+#companionPanel .ac-pick{display:grid;width:100%;padding:12px 13px;margin-bottom:10px;gap:8px;text-align:left;background:linear-gradient(110deg,#202c41,#192235);border-radius:14px}
+#companionPanel .ac-pick:hover{background:#253247}
+#companionPanel .ac-pick div{display:flex;align-items:center;gap:8px;font-size:12px;color:#bfcee2;overflow-wrap:anywhere}
+.ac-pick strong{color:#ffb876}
+.ac-pick time{margin-left:auto;font:600 13px ui-monospace,monospace;color:#eff4ff}
+.ac-pick b{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;font-size:15px;overflow-wrap:anywhere}
+.ac-pick b span:last-child{text-align:right}
+.ac-pick i{font:italic 700 12px system-ui;color:#8094af}
+.ac-pick small{font-size:11px;color:#9eafc6}
+.ac-pick em{color:var(--mint);font-weight:600;font-style:normal;margin-left:auto;white-space:nowrap}
+#acDiscuss:not([hidden]){display:flex;align-items:center;gap:8px;justify-content:space-between;overflow-wrap:anywhere;color:var(--amber)}
+#acDiscuss button{white-space:nowrap}
+#acConfig{color:#c5cfdf}
+#acConfig h3{margin:4px 0;color:#f1f5fa}
+#acConfig p{font-size:13px;margin:8px 0 16px}
+#acConnect:not([hidden]){display:grid;gap:9px}
+#acConnect small{color:#9eafc6}
+#companionPanel #acConnect button{color:#23160f;background:var(--amber);font-weight:bold}
+#acConfig a,#acConfigNote{color:var(--mint);font-size:13px}
+#acDisconnect{margin-top:8px;width:100%}
+@media(max-height:580px){#companionPanel{height:calc(100dvh - 12px)}}
+#acDelete{margin-top:8px;width:100%;color:#ffaba5}

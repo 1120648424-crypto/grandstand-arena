@@ -1,0 +1,131 @@
+#fanToggle,#fanScore,#seatCat,#fanToast{position:fixed;z-index:7}
+#fanToggle{left:22px;top:145px;border-color:#ffad6b73;color:#ffd3a9;background:#191d2aeb;border-radius:20px;font-size:13px;font-weight:700}
+#fanToggle[data-ping]::after{content:"";position:absolute;right:0;top:0;width:9px;height:9px;border-radius:50%;background:#ff655e}
+body.playing :is(#fanToggle,#fanScore,#seatCat),body:not(.seat-cinema) #seatCat{display:none}
+.seat-cinema :is(#fanToggle,#fanScore,#seatCat){z-index:46}
+#seatCat{left:14px;bottom:145px;background:none;border:none;padding:0;filter:drop-shadow(0 6px 8px #0006)}
+#seatCat canvas{display:block;width:96px;height:107px}
+#seatCat small{font-size:11px;background:#161c28de;padding:5px 10px;border-radius:20px}
+#fanScore{top:75px;left:50%;transform:translateX(-50%);background:#101724ed;border-radius:12px;font:600 13px system-ui;max-width:50vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body:has(#roomCodeBar):not(.seat-cinema) #fanScore{top:142px}
+#fanToast{z-index:60;left:50%;bottom:165px;transform:translateX(-50%);max-width:min(500px,90vw);width:max-content;border:1px solid #ffb2646e;background:#111b2bf2;padding:11px 16px;font-size:14px;line-height:1.6;color:#ffe1ba;box-shadow:0 6px 32px #0004;border-radius:15px;pointer-events:none;white-space:pre-line;overflow-wrap:anywhere}
+#fanLights{position:fixed;inset:0;z-index:44;pointer-events:none;overflow:hidden}
+#fanLights i{position:absolute;bottom:0;font:900 22px system-ui;animation:fan-rise 1.8s ease-out both}
+#fanLights[data-fx]{animation:fan-pulse 1.7s ease-out}
+#fanLights[data-fx="final"]{animation:fan-dark 2s ease-out}
+@keyframes fan-dark{40%{box-shadow:inset 0 0 170px #02020aff}}
+@keyframes fan-pulse{20%{box-shadow:inset 0 0 100px var(--fan-color)}}
+@keyframes fan-rise{0%{opacity:0;transform:translateY(0)}25%{opacity:1}100%{opacity:0;transform:translateY(-78vh) rotate(48deg)}}
+#fanPanel{z-index:57;right:12px;top:74px;width:min(414px,calc(100vw - 24px));height:min(676px,calc(100dvh - 86px));max-height:none;overflow:hidden;padding:0;border:1px solid #414d62;border-radius:20px;background:#101725;box-shadow:0 15px 60px #01040a7a;font-size:14px}
+#fanPanel:not([hidden]){display:flex;flex-direction:column}
+.fan-head,.f-row,#fanPanel h3,#fanNav{display:flex;align-items:center;justify-content:space-between;gap:7px}
+.fan-head{padding:15px 18px 10px;background:radial-gradient(ellipse at left top,#513126,transparent 80%)}
+.fan-head small{letter-spacing:2px;color:#ffad72;font:bold 10px ui-monospace,monospace}
+.fan-head h2{font-size:22px;margin:2px 0}
+#fanPanel .dismiss{font-size:22px;background:none;border:0}
+#fanPanel :is(button,input,select){font:inherit;font-weight:500;min-width:0;max-width:100%;border-radius:10px;padding:8px 10px}
+#fanPanel :is(input,select){color:#f1f5fb;background:#0d1321;border:1px solid #3a455c;color-scheme:dark}
+#fanPanel button:hover{border-color:#ffa35f}
+#fanPanel .primary{background:#ff9858;color:#1b1420;font-weight:800;border:0}
+#fanNav{padding:0 12px;border-bottom:1px solid #354155;gap:2px}
+#fanNav button{flex:1;border:0;border-radius:0;background:none;color:#b4bfd2;padding:10px 0;border-bottom:2px solid transparent}
+#fanNav button[aria-pressed=true]{color:#ffb17d;border-color:#ff9c56}
+#fanScroll{padding:4px 16px 18px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;overflow-wrap:anywhere}
+#fanScroll h3{font-size:16px;margin:19px 0 10px}
+#fanScroll p,#fanScroll small{color:#a4b4ca;font-weight:400;line-height:1.65;font-size:12px}
+#fanScroll :is(h3 button,.f-link){color:#77e2d2;background:none;padding:3px 5px;font-size:12px;border:0}
+.f-row{margin:9px 0}
+.f-row>*{flex:1;min-width:0}
+.f-row>input{width:0;flex:1.7}
+.f-row label input{display:block;width:100%;margin-top:5px}
+#fanScroll button[aria-pressed=true]{border-color:#4cd5c2;color:#91fce6;background:#143630}
+#fanScroll #fRed{background:#552735;color:#ffbaba}
+#fanScroll #fBlue{background:#193660;color:#accdff}
+#fanScroll :is(#fRed,#fBlue)[aria-pressed=true]{outline:2px solid #fff}
+.f-ticket,.fan-card{margin-top:10px;background:#1b2537;border-radius:14px;border:1px solid #35445d;padding:13px;line-height:1.65}
+.f-ticket{background:linear-gradient(110deg,#243656,#172536 75%);border-color:#435978}
+.f-ticket strong{display:block;font-size:20px;font-variant-numeric:tabular-nums;margin:4px 0}
+#fanScroll .fan-card{font-size:13px}
+#fanScroll .fan-card button{font-size:12px;padding:6px 8px;margin:6px 5px 0 0}
+#fanScroll .fan-card p{margin:3px 0}
+#fMeter{background:#5e98ff;border-radius:8px;height:9px;overflow:hidden}
+#fMeter i{display:block;background:#ff6865;height:100%;transition:width .24s}
+#fanScroll :is(#fBattle,#fVisit){width:100%;margin-top:10px}
+#fDestinations{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:10px}
+#fanScroll #fDestinations button{font-size:12px;padding:9px 3px}
+#fMap canvas{width:100%;border-radius:15px;display:block;touch-action:none}
+#fanPanel [hidden],#fanScore[hidden],#seatCat[hidden],#fanToggle[hidden]{display:none!important}
+#fTickets canvas,#fFinal canvas{width:100%;display:block;border-radius:14px}
+#fanScroll #fFeed{max-height:252px;overflow:auto}
+#fanScroll #fFeed .fan-card:first-child{margin-top:0}
+#companionPanel #acListen{font-size:12px;padding:7px}
+#acBubble{top:calc(100% + 49px)}
+@media(max-width:560px){
+ #fanToggle{left:7px;top:130px;font-size:11px;padding:6px 9px}
+ body:has(#roomCodeBar):not(.seat-cinema) #fanToggle{top:199px}
+ #fanPanel{width:calc(100vw - 12px);right:6px}
+ #seatCat canvas{width:74px;height:83px}
+ #fanScroll{padding-inline:12px}
+ #fanPanel :is(button,input,select){padding:8px 6px;font-size:13px}
+ #fanScore{max-width:55vw}
+ #fanToast{bottom:190px}
+}
+@media(prefers-reduced-motion:reduce){#fanLights{display:none}}
+
+#companionPanel #acToFan,#fanPanel #fanToAc{font-size:12px;padding:5px 7px;margin-left:auto;white-space:nowrap}
+#companionPanel #acQuiet{margin-left:0;white-space:nowrap}
+body:has(#fanPanel:not([hidden])) #fanScore{display:none}
+body:has(#fanPanel:not([hidden])) #fanToast{left:14px;transform:none;max-width:min(440px,calc(100vw - 462px))}
+@media(max-width:655px){
+ body:has(#fanPanel:not([hidden])) #fanToast{left:6px;top:6px;bottom:auto;max-width:calc(100vw - 12px);padding:7px 12px;font-size:12px;max-height:64px;overflow:hidden}
+}
+@media(max-width:390px){
+ .ac-header{padding-inline:8px;gap:4px}
+ .ac-header svg{width:46px;height:50px}
+ .ac-header span{display:none}
+ .ac-header small{font-size:10px}
+ #companionPanel #acToFan,#companionPanel #acQuiet{font-size:11px;padding:5px}
+}
+#fanPanel:has(#f-explore:not([hidden])){width:min(730px,calc(100vw - 24px),calc(128dvh - 355px));min-width:min(365px,calc(100vw - 24px));height:min(900px,calc(100dvh - 86px))}
+#f-explore p{margin:4px 0 9px}
+#fMap canvas{cursor:crosshair}
+#fMap canvas:focus-visible{outline:2px solid #ff9753}
+#fanScroll #fBack{font-size:14px;color:var(--accent);margin-right:14px}
+#fanScroll #fStation .fan-card{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#fanScroll #fStation button{margin:0 0 0 auto;background:#ff995b;color:#171c26;font-weight:750;padding:9px 14px}
+#storeBar{position:sticky;top:-4px;z-index:1;background:#101725;padding:8px 0;color:#ffbc7c}
+#storeTabs{display:flex;gap:4px;flex-wrap:wrap;margin-top:9px}
+#fanScroll #storeTabs button{padding:6px;font-size:12px;border-radius:8px}
+#fShop{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.gear{display:flex;flex-direction:column;align-items:center;padding:10px 5px;gap:6px;background:linear-gradient(140deg,#233149,#171e2d);border:1px solid #354157;border-radius:14px}
+#fanScroll .gear button:first-child{order:3;font-size:13px;color:#ffbf88;background:#342c2d;border:1px solid #77543d;padding:6px 10px}
+#fanScroll .gear button[aria-pressed=true]{background:#143630;color:#91fce6;border-color:#4cd5c2}
+#fanScroll .gear button:nth-child(2){font-size:33px;line-height:1.2;background:none;border:none}
+.gear button:nth-child(2)::after{content:attr(title);display:block;font-size:11px;color:#a8b9ce;margin-top:4px}
+#tryOn{position:relative;margin-bottom:8px}
+#tryOn canvas{display:block;border-radius:14px;width:100%}
+#tryOn button{position:absolute;bottom:8px;right:8px}
+#fanPanel:has(#f-explore:not([hidden])) .fan-head{padding:10px 16px}
+#fanPanel:has(#f-explore:not([hidden])) .fan-head small{display:none}
+#fanScroll #f-explore h3{margin:7px 0}
+#f-explore:has(#fBack:not([hidden])) #fMap{width:min(100%,calc(127dvh - 420px));min-width:min(100%,290px);margin:auto}
+#fStation{position:sticky;bottom:0}
+#fanScroll #fStation .fan-card{padding:8px 12px;background:#202c40}
+#tryOn button[aria-label]{top:7px;bottom:auto;border:none;font-size:22px;line-height:1}
+#tryName{position:absolute;top:16px;left:16px}
+#fanScroll #tryBuy{font-size:13px}
+#fInteract{display:flex;align-items:center;gap:7px;margin:8px 0 0;padding:6px 8px 6px 12px;border-radius:12px;background:#172638;border:1px solid #32445c}
+#fInteract span{flex:1;color:#a9eada;font-size:13px;font-weight:650}
+#fanPanel #fInteract button{min-height:36px;padding:6px 14px;background:#ff9758;color:#171c26;font-size:14px;font-weight:750;border:0}
+#fanPanel #fInteract button+button{background:#93ebd5}
+#fanPanel #fInteract button:disabled{opacity:.58}
+#f-explore:has(#fInteract:not([hidden])) #fMap{width:min(100%,calc(127dvh - 540px))}
+#fanScroll #fStation .fan-card p{flex-basis:100%;margin:0}
+#fMap canvas{cursor:pointer}
+@media(max-width:400px){#fanPanel #fInteract button{padding:6px 9px}#fInteract span{font-size:12px}}
+#f-explore:has(#fInteract:not([hidden])) #fStation{position:static}
+body.playing #plazaShortcut,body:not(.playing) #gameHud :is(#gameHudTitle,#gameAdjust){display:none}
+body:not(.playing) #gameHud #plazaShortcut{color:#c4ece9;gap:6px}
+@media(max-width:540px){#gameHud #plazaShortcut span{display:none}}
+body:not(.playing) #gameHud #gamesToggle{padding:0 4px}
+@media(min-width:541px){#plazaShortcut svg{display:none}}
