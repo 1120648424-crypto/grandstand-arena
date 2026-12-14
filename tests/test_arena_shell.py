@@ -50,10 +50,8 @@ def test_lobby_and_venue_layout_at_breakpoints():
             expect(page.locator("#playerTools #danmuToggle")).to_have_count(int(width > 650))
 
         pad = page.locator("#walkTools")
-        up, down, left, right = [pad.locator(f'[data-step="{step}"]').bounding_box()
-                                 for step in ("forward", "back", "left", "right")]
-        assert up["x"] == down["x"] and up["y"] < down["y"]
-        assert left["y"] == down["y"] == right["y"]
+        expect(pad.locator("#walkStick")).to_be_visible()
+        expect(pad.locator("[data-step]:visible")).to_have_count(0)
         page.click("#roomMenu")
         expect(page.locator("#roomTools #presence")).to_be_visible()
         page.click("#controlHelp")

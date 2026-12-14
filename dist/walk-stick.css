@@ -1,0 +1,33 @@
+#walkStick { display:none }
+@media (orientation:portrait) {
+  #walkTools:not([hidden]):has(#walkStick) { display:flex; gap:0 }
+  #walkTools:has(#walkStick) > button { display:none }
+  #walkStick {
+    --size:clamp(100px,min(30vw,17dvh),126px);
+    position:relative; display:grid; place-items:center;
+    width:var(--size); height:var(--size); box-sizing:border-box; border-radius:50%;
+    touch-action:none; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none;
+    -webkit-tap-highlight-color:transparent; cursor:grab;
+    color:#cfdbed; border:1px solid #c1d6f059;
+    background:radial-gradient(circle,#25364abb 0 47%,#101a29cb 49%);
+    box-shadow:0 4px 15px #050a1440,inset 0 1px 3px #c4e1ff24;
+  }
+  #walkStick > * { pointer-events:none; grid-area:1/1 }
+  #walkStick svg { position:absolute; inset:0; width:100%; height:100%; fill:none; stroke:currentColor; stroke-width:2.2; stroke-linecap:round; stroke-linejoin:round }
+  #walkStick circle { stroke-width:1; opacity:.25 }
+  #walkStick span {
+    width:38%; height:38%; border:1px solid #d3e4f58c; border-radius:50%;
+    background:radial-gradient(circle at 50% 20%,#637990,#33465e);
+    box-shadow:0 3px 9px #050b1766,inset 0 1px 1px #fff3;
+    transition:transform .13s ease-out;
+  }
+  #walkStick[data-held] { color:#84f4dc; border-color:#8edeca96; cursor:grabbing }
+  #walkStick[data-held] span { background:radial-gradient(circle at 50% 20%,#a0f6e3,#43ab9f); border-color:#c3fff4; transition:none }
+  #walking .navigation-pad {
+    background:none; box-shadow:none; padding:0; border:0; gap:6px;
+    flex-direction:column-reverse; align-items:flex-start;
+  }
+  #walking .navigation-pad #mouseLookToggle { background:#101824df; border:1px solid #ffffff29 }
+  #walking:has(#walkStick) { left:max(var(--gutter,12px),env(safe-area-inset-left)) }
+}
+@media (prefers-reduced-motion:reduce) { #walkStick span { transition:none } }

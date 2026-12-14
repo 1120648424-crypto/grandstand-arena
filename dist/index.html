@@ -11,6 +11,7 @@
 <link rel="stylesheet" href="highlights.css">
 <link rel="stylesheet" href="watch.css">
 <link rel="stylesheet" href="social.css">
+<link rel="stylesheet" href="walk-stick.css">
 <body>
 
 <!-- 首页（登录前入口） -->
@@ -213,8 +214,8 @@
 </nav>
 <div id="movementHelp" class="shell-pop" popover>
   <strong>移动与视角</strong>
-  <p>按 W A S D 或方向键移动。按住场景拖动转头，松手即可操作其他按钮。</p>
-  <p>切换到移动跟随，镜头会自动朝向行进方向。</p>
+  <p>竖屏拖动左下摇杆移动，推得越远走得越快，松手停止。也可以按 W A S D 或方向键移动。按住场景拖动转头，松手即可操作其他按钮。</p>
+  <p>点「第三人称」可以看到自己的角色，入座后也可切换。切换到移动跟随，镜头会自动朝向行进方向。</p>
   <p>Z / X / C / N 发快捷语音，M 录音，T 打字，G 热梗。0–9 应援，空格欢呼，J 入座，K 座位图，H 更多互动。U 弹幕开关，I 弹幕设置，O 观众音效。</p>
   <div id="look" aria-label="转动视角"><button aria-label="向左看">◀</button><button aria-label="向上看">▲</button><button aria-label="向下看">▼</button><button aria-label="向右看">▶</button></div>
 </div>
@@ -639,7 +640,10 @@
       <button data-step="back" aria-label="后退" title="后退 S">S</button>
       <button data-step="right" aria-label="右移" title="右移 D">D</button>
     </span>
-    <button id="mouseLookToggle" data-icon="focus" type="button" aria-label="拖动视角" aria-pressed="true"><span>拖动视角</span></button>
+    <div class="view-controls">
+      <button id="viewToggle" type="button" data-icon="user" aria-pressed="false"><span>第三人称</span></button>
+      <button id="mouseLookToggle" data-icon="focus" type="button" aria-label="拖动视角" aria-pressed="true"><span>拖动视角</span></button>
+    </div>
   </div>
 </div>
 

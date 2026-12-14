@@ -217,7 +217,18 @@ body.playing #gameHud #gamesToggle { min-height:28px; height:28px; margin-right:
 .seat-cinema[data-controls-hidden]:not(:has(:popover-open,aside:not([hidden]),#acBubble:not([hidden]),.arena-header :focus-visible,.arena-footer :focus-visible)) :is(.arena-header,.arena-footer) {
   opacity:0; pointer-events:none;
 }
-.seat-cinema .navigation-pad { display:none }
+#walking .view-controls { display:flex; gap:4px; align-items:center }
+#walking #viewToggle { background:#1c293c; color:#e6eefb; height:34px; font-size:13px; padding:0 9px }
+#walking #viewToggle[aria-pressed=true] { background:#163838; color:var(--mint) }
+#walking #viewToggle:disabled { opacity:.55 }
+.seat-cinema #walking .navigation-pad { background:none; border:0; box-shadow:none; padding:0 }
+.seat-cinema #walking :is(#walkTools,#mouseLookToggle),
+.seat-cinema[data-controls-hidden] #walking .navigation-pad { display:none }
+@media (orientation:portrait), (max-width:850px) {
+  #walking .view-controls #mouseLookToggle { width:34px; padding:0 }
+  #walking .view-controls #mouseLookToggle span,#walking #viewToggle svg { display:none }
+  #walking #viewToggle { padding:0 8px; font-size:12px }
+}
 .seat-cinema #walking { bottom:calc(var(--bar) + 12px); left:var(--gutter); flex-direction:row }
 .seat-cinema #walking #showTools { display:inline-flex; width:38px }
 .seat-cinema #seatCat { right:var(--gutter); left:auto; bottom:calc(var(--bar) + 12px) }

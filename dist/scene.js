@@ -1,3 +1,4 @@
+import {mountWalkStick} from './walk-stick.js';
 import {viewerRig} from './venue-self.js';
 import {duoEffects} from './duo-effects.js';
 import {angleBetween,turnTowards,easeVelocity} from './view-motion.mjs';
@@ -146,13 +147,20 @@ export function initScene(stage,screenElement){
  let mouseLookEnabled = true;
  let movementBasis=0, followTarget=null, turnSpeed=0, forwardSpeed=0, sideSpeed=0;
  const padKeys=new Map();
+ const stick=mountWalkStick(document.getElementById('walkTools'),
+   ()=>sceneVisible&&entered&&!seatedSeat&&!route&&!transition&&!gameView&&!cinemaMode&&
+     !document.querySelector('dialog[open],aside:not([hidden])'),
+   beginMotion,()=>{
+     if(!pressed.size&&!padKeys.size)forwardSpeed=sideSpeed=0;
+   });
+
  function clearMotion(){
-   pressed.clear();padKeys.clear();
+   pressed.clear();padKeys.clear();stick.reset();
    forwardSpeed=sideSpeed=turnSpeed=0;
    followTarget=null;
  }
  function beginMotion(){
-   if(!pressed.size&&!padKeys.size&&followTarget===null)movementBasis=yaw;
+   if(!pressed.size&&!padKeys.size&&!stick.active&&followTarget===null)movementBasis=yaw;
  }
  cam.rotation.order = 'YXZ';
 
@@ -367,8 +375,10 @@ export function initScene(stage,screenElement){
    const held=(dir,key,arrow=dir)=>Number(padKeys.has(dir)||pressed.has(key)||pressed.has('arrow'+arrow));
    const forward=held('forward','w','up');
    const backward=held('back','s','down');
-   const f=forward-backward, s=held('right','d')-held('left','a');
-   const length=Math.hypot(f,s)||1;
+   const f=forward-backward+stick.forward;
+   const s=held('right','d')-held('left','a')+stick.side;
+   const length=Math.max(1,Math.hypot(f,s));
+   if(stick.active&&!f&&!s)forwardSpeed=sideSpeed=0;
    forwardSpeed=mouseLookEnabled&&!f ? 0 : easeVelocity(forwardSpeed,f/length,dt);
    sideSpeed=mouseLookEnabled&&!s ? 0 : easeVelocity(sideSpeed,s/length,dt);
    if(forwardSpeed||sideSpeed)walk(forwardSpeed,sideSpeed,dt*4,mouseLookEnabled?yaw:movementBasis);
@@ -458,7 +468,7 @@ export function initScene(stage,screenElement){
      miniGames.positionButton(playBall,courtCam,stageHeight);
      return;
    }
-   const animating=Boolean(catTurning || now<catStart+1600 || transition || route || pressed.size || padKeys.size || forwardSpeed || sideSpeed || particles.length ||
+   const animating=Boolean(catTurning || now<catStart+1600 || transition || route || pressed.size || padKeys.size || stick.forward || stick.side || forwardSpeed || sideSpeed || particles.length ||
      duo.active() || self.busy(now) || roomPlayers.needsFrame(now) || drag?.edgeX || drag?.edgeY || followTarget!==null ||
      (!gameView&&entered&&!seatedSeat&&Math.abs(cam.position.y-eyeHeight(cam.position.z))>.001));
    if(!renderDirty&&!animating&&!wasAnimating)return;
@@ -494,7 +504,7 @@ export function initScene(stage,screenElement){
    if(drag&&(drag.edgeX||drag.edgeY))look(drag.edgeX*dt*1.1,drag.edgeY*dt*.7);
    cam.rotation.set(pitch, yaw, 0, 'YXZ');
    duo.restoreFacing();
-   viewCam=self.update(cam,activeRoom,yaw,pitch,!seatedSeat&&!transition,now,dt,duo.active());
+   viewCam=self.update(cam,activeRoom,yaw,pitch,!transition,now,dt,duo.active(),seatedSeat);
    roomPlayers.animate(now, dt, viewCam.position, Boolean(gameView), cam.position, yaw);
    duo.animate(now,viewCam);
    animateEffects(now, dt);
@@ -556,6 +566,7 @@ export function initScene(stage,screenElement){
      cancelAnimationFrame(frame);
      reset();
      roomPlayers.sync([]);
+     stick.dispose();
      window.removeEventListener('keydown', key);
      window.removeEventListener('keyup', up);
      window.removeEventListener('blur', blur);

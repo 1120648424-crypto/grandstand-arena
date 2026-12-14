@@ -6,7 +6,7 @@ import {DEFAULT_THEME, VENUE_THEMES} from './venue-themes.mjs';
 const seatStateNames = {available: '空座', reserved: '前往中', occupied: '已占用', mine: '我的座位'};
 const chooseHint = '点空座自动入座。点已占用的座位查看观众。';
 
-export function initVenueControls({arena, getAppearance, receive, clearRoomActivity, onSource, onSelection, hub}) {
+export function initVenueControls({arena, onSeated, getAppearance, receive, clearRoomActivity, onSource, onSelection, hub}) {
   const el = id => document.getElementById(id);
   const dialog = el('seatMap');
   const roomSelect = el('roomCapacity');
@@ -232,7 +232,7 @@ export function initVenueControls({arena, getAppearance, receive, clearRoomActiv
       if (selectedSeat !== selection) return;
       if (result === 204) result = await client.action('sit', {seatId: seat.label});
       if(selectedSeat!==selection)return;
-      if(result===204)await arena?.setCinemaMode(true);
+      if(result===204)await onSeated();
     } else {
       result = await client.action('release', {seatId: seat.label});
     }
@@ -283,6 +283,7 @@ export function initVenueControls({arena, getAppearance, receive, clearRoomActiv
     walkToggle.classList.toggle('sit-action', Boolean(nearbySeat));
     walkToggle.hidden = !action;
     walkToggle.disabled = transitioning || Boolean(seatedSeat && selectedSeat);
+    el('viewToggle').disabled=Boolean(selectedSeat||destination||transitioning);
     walkTools.hidden = !entered || Boolean(seatedSeat || destination || transitioning);
 
     if (room?.status === 'joined' && entered && !seatedSeat && !transitioning) {

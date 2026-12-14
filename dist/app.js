@@ -100,13 +100,22 @@ function perspective(value){
  hub.bar.stop();
  smoke.stop();
  arena?.setThirdPerson(value);
- for(const id of ['viewPerson','quickView']){
+ for(const id of ['viewPerson','quickView','viewToggle']){
   const b=el(id);
   b.lastChild.textContent=value?'第一人称':'第三人称';
   b.setAttribute('aria-pressed',String(value));
  }
+ if(arena?.state().seatedSeat){
+  el('viewToggle').disabled=true;
+  return arena.setCinemaMode(!value);
+ }
 }
-el('viewPerson').onclick=el('quickView').onclick=()=>perspective(!third);
+el('viewToggle').hidden=!arena;
+el('viewToggle').onclick=el('viewPerson').onclick=el('quickView').onclick=()=>{
+ const view=arena?.state();
+ if(!view||view.transitioning||view.destination||document.body.classList.contains('playing'))return;
+ perspective(!third);
+};
 el('chatForm').onsubmit = event => {
   event.preventDefault();
   const input = el('msg');
@@ -517,7 +526,7 @@ const hub=initFanHub({arena,companion,crowd,media,stopSmoke:smoke.stop,controls:
  join(entry){if(!parseRoomEntry(entry))return;el('exitArena').click();enterArena(entry);},
  equip(key,value){appearance[key]=value;applyAppearance();}
 });
-venueControls=initVenueControls({arena,hub,getAppearance:()=>({...appearance,jersey:appearance.jerseyColor}),receive,onSource:connectRoomSource,onSelection:rememberRoomSelection,clearRoomActivity(){
+venueControls=initVenueControls({arena,hub,onSeated:()=>perspective(false),getAppearance:()=>({...appearance,jersey:appearance.jerseyColor}),receive,onSource:connectRoomSource,onSelection:rememberRoomSelection,clearRoomActivity(){
  el('messages').replaceChildren();el('danmuLayer').replaceChildren();el('effects').querySelectorAll('.reaction-effect').forEach(node=>node.remove());smoke.stop();lastSmoke=-Infinity;crowd.clear();notes.reset();
 }});
 applyAppearance();
