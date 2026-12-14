@@ -215,6 +215,7 @@
   <strong>移动与视角</strong>
   <p>按 W A S D 或方向键移动。按住场景拖动转头，松手即可操作其他按钮。</p>
   <p>切换到移动跟随，镜头会自动朝向行进方向。</p>
+  <p>Z / X / C / N 发快捷语音，M 录音，T 打字，G 热梗。0–9 应援，空格欢呼，J 入座，K 座位图，H 更多互动。U 弹幕开关，I 弹幕设置，O 观众音效。</p>
   <div id="look" aria-label="转动视角"><button aria-label="向左看">◀</button><button aria-label="向上看">▲</button><button aria-label="向下看">▼</button><button aria-label="向右看">▶</button></div>
 </div>
 
@@ -612,7 +613,22 @@
     <output id="phraseCount"></output>
   </div>
   <div id="phraseResults"></div>
+  <button id="customClips">导入原声 · 我 Chovy / Niceee！</button>
 </div>
+<dialog id="voicePanel" aria-labelledby="voiceTitle">
+  <div class="note-heading"><strong id="voiceTitle">发语音</strong><button id="discardNote" aria-label="取消语音">×</button></div>
+  <div id="clipImport" hidden>
+    <select id="clipSlot" aria-label="原声片段"><option>我 Chovy</option><option>Niceee！</option></select>
+    <label>选择视频或音频<input id="clipFile" type="file" accept="video/*,audio/*"></label>
+  </div>
+  <p id="noteStatus" role="status"></p>
+  <audio id="notePreview" controls hidden></audio>
+  <div class="note-controls">
+    <button id="redoNote" hidden>重录</button><button id="stopNote" hidden>结束录音</button>
+    <button id="submitNote" hidden>发送语音</button>
+  </div>
+</dialog>
+<button id="noteAlert" hidden></button>
 <div id="walking">
   <button id="walkToggle" hidden>坐下</button>
   <button id="showTools" type="button" data-icon="more" aria-label="显示工具栏" title="显示工具栏"></button>
@@ -634,7 +650,9 @@
     <small id="seatStatus" role="status">在过道</small>
   </div>
   <nav id="memes" aria-label="弹幕互动">
-    <button id="chatToggle" data-icon="chat" aria-label="发弹幕" title="发弹幕" aria-controls="chatPanel"><span>发弹幕</span></button>
+    <button id="chatToggle" data-icon="chat" aria-label="发弹幕" title="发弹幕" aria-controls="chatPanel"><span>弹幕</span></button>
+    <button id="recordVoice" data-icon="mic" title="发语音" aria-label="发语音" aria-haspopup="dialog"><span>发语音</span></button>
+    <div id="voiceShortcuts" role="group" aria-label="快捷语音"></div>
     <button id="browsePhrases" data-icon="fire" title="全部热梗" aria-label="全部热梗" popovertarget="phrasePicker"><span>热梗</span></button>
   </nav>
   <div class="actions" aria-label="应援">

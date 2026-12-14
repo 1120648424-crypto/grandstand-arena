@@ -1,7 +1,7 @@
 import * as T from './vendor/three.js';
 import {angleBetween} from './view-motion.mjs';
 import {setSupporterAction, supporter,advanceGait} from './supporter.js';
-import {roomForCapacity, walkwayHeight, movePlayer, chair} from './venue-layout.mjs';
+import {roomForCapacity, walkwayHeight, movePlayer, isWalkable, chair} from './venue-layout.mjs';
 
 export function createVenuePlayers(world, stage, roomGroups) {
   const players = new Map();
@@ -29,7 +29,7 @@ export function createVenuePlayers(world, stage, roomGroups) {
 
     const {x, z} = seat ?? position;
     const height = seat ? seat.height + chair.top - .38 : walkwayHeight(z, player.room.seats);
-    const from=player.model.position;
+    const from=player.logical;
     const now=performance.now();
     const moved=player.target.x!==x||player.target.z!==z;
     // Rebase at packet arrival, even when two packets arrive between paints.
@@ -46,7 +46,7 @@ export function createVenuePlayers(world, stage, roomGroups) {
       snap=Math.hypot(check.x-x,check.z-z)>.001;
     }
     if(snap){
-      from.copy(player.target);player.motion=null;player.travelYaw=null;
+      from.copy(player.target);player.model.position.copy(from);player.offset.set(0,0,0);player.motion=null;player.travelYaw=null;
       player.model.userData.gait=null;
     }else if(moved){
       // Smooth the 10 Hz network samples, allowing a short buffer for jitter.
@@ -73,7 +73,7 @@ export function createVenuePlayers(world, stage, roomGroups) {
         model.name = `viewer-${member.id}`;
         model.visible = false;
         group.add(model);
-        player = {model, target: new T.Vector3(), actionUntil: 0, room};
+        player = {model, logical:new T.Vector3(),offset:new T.Vector3(), target: new T.Vector3(), actionUntil: 0, room};
         players.set(member.id, player);
       }
       if (player.room !== room) {
@@ -111,13 +111,85 @@ export function createVenuePlayers(world, stage, roomGroups) {
     for(const fighter of roster??[])fighting.add(fighter.id);
   }
 
-  function animate(now, dt, camera, playing, viewer=camera) {
+  // Keep the interpolation, gait and reserved seat in room coordinates.
+  // Only the displayed mesh (also used for picking and throws) yields space.
+  const entranceSpots=[[.67,-1.5],[-.67,-1.5],[1.86,-1.88],[-1.86,-1.88],[0,-2.4]];
+  const occupied=[],goal=new T.Vector3(),candidate=new T.Vector3();
+  function blocker(x,z){
+    for(const point of occupied){
+      if((point.x-x)**2+(point.z-z)**2 < .72**2)return point;
+    }
+  }
+  function separate(player,dt,yaw){
+    const {logical:p,offset,model,room:{seats}}=player;
+    function fits(delta){
+      const x=p.x+delta.x,z=p.z+delta.z;
+      if(blocker(x,z)||!isWalkable(x,z,seats,theme))return false;
+      const end=movePlayer(p.x,p.z,delta.x,delta.z,seats,theme);
+      return Math.hypot(end.x-x,end.z-z)<.001;
+    }
+    const obstacle=blocker(p.x,p.z);
+    if(!obstacle&&!offset.lengthSq()){
+      model.position.copy(p);
+      player.adjusting=false;
+      return;
+    }
+    goal.set(0,0,0);
+    if(obstacle){
+      // Spawn to either side of the line of sight. Never bind an offset to
+      // the camera after that, so turning around won't drag the other player.
+      const c=Math.cos(yaw),s=Math.sin(yaw);
+      if(fits(offset))goal.copy(offset);
+      else {
+        let best=Infinity;
+        const atDoor=!player.rendered&&Math.hypot(p.x-obstacle.x,p.z-obstacle.z)<.15;
+        if(atDoor){
+          for(const [x,z] of entranceSpots){
+            candidate.set(x*c+z*s,0,z*c-x*s);
+            if(fits(candidate)){goal.copy(candidate);break}
+          }
+        }
+        if(!goal.lengthSq()){
+          for(let i=0;i<48;i++){
+            const angle=i*Math.PI/8;
+            const radius=.8+Math.floor(i/16)*.64;
+            candidate.set(Math.sin(angle)*radius,0,-Math.cos(angle)*radius);
+            const score=candidate.distanceToSquared(offset);
+            if(score>=best||!fits(candidate))continue;
+            goal.copy(candidate);
+            if(score<.01)break;
+            best=score;
+          }
+        }
+      }
+    }
+    candidate.lerpVectors(offset,goal,1-Math.exp(-dt*14));
+    // Slide along the contact circle instead of jumping a full body width
+    // when a moving spectator crosses another's path.
+    const contact=blocker(p.x+candidate.x,p.z+candidate.z);
+    if(contact&&player.rendered){
+      const x=p.x+candidate.x-contact.x,z=p.z+candidate.z-contact.z;
+      const r=Math.hypot(x,z);
+      if(r>.01)candidate.set(contact.x-p.x+.73*x/r,0,contact.z-p.z+.73*z/r);
+    }
+    if(!player.rendered||candidate.distanceToSquared(goal)<.00001||!fits(candidate))offset.copy(goal);
+    else offset.copy(candidate);
+    player.adjusting=!offset.equals(goal);
+    model.position.copy(p).add(offset);
+    model.position.y=walkwayHeight(model.position.z,seats);
+  }
+
+  function animate(now, dt, camera, playing, viewer=camera, yaw=0) {
+    occupied.length=0;
+    occupied.push(viewer);
+    if(camera!==viewer)occupied.push(camera);
+    for(const player of players.values())if(player.placed&&player.seat)occupied.push(player.target);
     let changed=false;
     let walking=0;
     for (const [id,player] of players) {
       if(!player.placed)continue;
-      const beforeX=player.model.position.x,beforeZ=player.model.position.z;
-      const pos=player.model.position;
+      const pos=player.logical;
+      const beforeX=pos.x,beforeZ=pos.z;
       if(player.seat){
         advanceGait(player.model,0,dt);
         player.model.userData.animate(now);
@@ -139,12 +211,14 @@ export function createVenuePlayers(world, stage, roomGroups) {
         player.turning=Math.abs(turn)>.002;
         player.model.userData.animate(now);
       }
-      // Do not render a second copy of a fighter in the audience, or put the
-      // lens inside another viewer when two clients arrive at the same door.
-      const near=Math.hypot(camera.x-pos.x,camera.z-pos.z)<.48||
-        (camera!==viewer&&Math.hypot(viewer.x-pos.x,viewer.z-pos.z)<.42);
       const onCourt=playing && pos.z<player.room.seats[0].z-.65;
-      const visible=!near&&!onCourt&&!fighting.has(id);
+      const visible=!onCourt&&!fighting.has(id);
+      if(player.seat||!visible)player.model.position.copy(pos);
+      else {
+        separate(player,dt,yaw);
+        player.rendered=true;
+        occupied.push(player.model.position);
+      }
       if(player.model.visible!==visible){player.model.visible=visible;changed=true}
     }
     if(changed)updateVisibleCount();
@@ -160,7 +234,7 @@ export function createVenuePlayers(world, stage, roomGroups) {
 
   function needsFrame(now){
     for(const player of players.values()){
-      if(player.motion||player.model.visible&&(now<player.actionUntil||(!player.seat&&(player.turning||player.model.userData.gait?.weight||player.model.position.distanceToSquared(player.target)>.000001))))return true;
+      if(player.motion||player.model.visible&&(now<player.actionUntil||(!player.seat&&(player.turning||player.model.userData.gait?.weight||player.adjusting||player.logical.distanceToSquared(player.target)>.000001))))return true;
     }
     return false;
   }

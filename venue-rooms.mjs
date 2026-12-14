@@ -43,6 +43,47 @@ function broadcast(room, event, data) {
   for (const {response} of room.members.values()) sendEvent(response, event, data);
 }
 
+// Voice notes travel only on the current room stream. No recording in URLs or history.
+const voiceFormats = new Map([
+  ['audio/webm', b => b.readUInt32BE(0) === 0x1a45dfa3],
+  ['audio/ogg', b => b.toString('ascii',0,4) === 'OggS'],
+  ['audio/mp4', b => b.toString('ascii',4,8) === 'ftyp'],
+  ['audio/wav', b => b.toString('ascii',0,4) === 'RIFF' && b.toString('ascii',8,12) === 'WAVE'],
+]);
+async function postVoice(request,response,room,session,member,label) {
+  const mime = request.headers['content-type']?.split(';')[0].toLowerCase();
+  const valid = voiceFormats.get(mime);
+  const reject = status => {request.resume();response.writeHead(status).end();};
+  const limit = 256 * 1024;
+  if (!valid) return reject(415);
+  if (+request.headers['content-length'] > limit) return reject(413);
+  if (member.recording || Date.now() < member.nextNote) return reject(429);
+  member.recording = true;
+  try {
+    const chunks = [];
+    let size = 0;
+    for await (const chunk of request) {
+      size += chunk.length;
+      if (size > limit) return reject(413);
+      chunks.push(chunk);
+    }
+    const bytes = Buffer.concat(chunks);
+    if (size < 48 || !valid(bytes)) return reject(400);
+    if (room.members.get(session) !== member) return reject(403);
+    member.nextNote = Date.now() + 1200;
+    broadcast(room,'voiceNote',{
+      id:member.player.id,name:member.fan?.name||member.player.name,
+      message:['我 Chovy','Niceee！'].includes(label) ? label : '语音消息',
+      audio:'data:'+mime+';base64,'+bytes.toString('base64')
+    });
+    response.writeHead(204).end();
+  } catch {
+    if (!response.headersSent) response.writeHead(400).end();
+  } finally {
+    member.recording = false;
+  }
+}
+
 // Activities share spectators and their seats, but each has its own clock and scores.
 function activity(room,kind){
   room.activities??={};
@@ -256,6 +297,11 @@ export function createVenueRoomHandler() {
     } else if (url.pathname === '/arena-room/action' && request.method === 'POST') {
       const member = room.members.get(session);
       const selfId = searchParams.get('selfId');
+      if(searchParams.get('action')==='voiceNote'){
+        if(!member || selfId!==member.player.id) response.writeHead(403).end();
+        else void postVoice(request,response,room,session,member,searchParams.get('label'));
+        return true;
+      }
       if(member&&selfId===member.player.id&&searchParams.get('action')==='fan'){
         void hub.post(request,response,room,member);
         return true;

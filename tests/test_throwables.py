@@ -14,7 +14,7 @@ def test_throw_at_live_player_and_return(viewer):
     a,b,c=viewer('TOSS01'),viewer('TOSS01',375),viewer('TOSS01')
     expect(a.locator('#presence')).to_have_text('3 / 6 人')
     step_forward(b)
-    expect(a.locator('#stage')).to_have_attribute('data-visible-players','1')
+    expect(a.locator('#stage')).to_have_attribute('data-visible-players','2')
     expect(a.locator('#stage')).to_have_attribute('data-walking-players','0')
     for prop,name in [('tomato','番茄'),('leaf','菜叶'),('bottle','水瓶'),('egg','鸡蛋')]:
         if prop=='leaf':

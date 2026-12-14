@@ -30,14 +30,16 @@ def test_lobby_and_venue_layout_at_breakpoints():
             for selector in (".arena-header", ".arena-footer"):
                 failures = page.locator(selector).evaluate("""bar => {
                   const problems = [];
-                  let end = 0;
+                  const boxes = [];
                   for (const el of bar.querySelectorAll('button,select')) {
                     const box = el.getBoundingClientRect();
                     if (!box.width) continue;
                     const hit = document.elementFromPoint(box.x + box.width/2, box.y + box.height/2);
-                    if (box.left < end - 0.5 || box.right > innerWidth || !el.contains(hit))
+                    if (box.left < -0.5 || box.right > innerWidth || !el.contains(hit) ||
+                        boxes.some(b => box.left < b.right-.5 && b.left < box.right-.5 &&
+                                        box.top < b.bottom-.5 && b.top < box.bottom-.5))
                       problems.push(el.id || el.dataset.type);
-                    end = box.right;
+                    boxes.push(box);
                   }
                   return problems;
                 }""")

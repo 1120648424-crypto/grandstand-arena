@@ -495,7 +495,7 @@ export function initScene(stage,screenElement){
    cam.rotation.set(pitch, yaw, 0, 'YXZ');
    duo.restoreFacing();
    viewCam=self.update(cam,activeRoom,yaw,pitch,!seatedSeat&&!transition,now,dt,duo.active());
-   roomPlayers.animate(now, dt, viewCam.position, Boolean(gameView), cam.position);
+   roomPlayers.animate(now, dt, viewCam.position, Boolean(gameView), cam.position, yaw);
    duo.animate(now,viewCam);
    animateEffects(now, dt);
    screenWindow.visible=!gameView;

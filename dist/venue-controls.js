@@ -157,6 +157,7 @@ export function initVenueControls({arena, getAppearance, receive, clearRoomActiv
   }
 
   const client = createVenueRoom({update, receive(type, data) {
+    if(type==='voiceNote'){receive('chat',data,data.id===room.selfId);return;}
     if(type==='fan'){hub.receive(data);return;}
     if(type==='game'){miniGame.receive(data);return;}
     if (type === 'move') {
@@ -360,6 +361,7 @@ export function initVenueControls({arena, getAppearance, receive, clearRoomActiv
   el('presence').textContent='请选择观赛厅';
   setInterval(() => { if (room&&!document.hidden&&!document.body.classList.contains('watch-focus')) syncControls(); }, 100);
   return {
+    sendVoice:(blob,label)=>client.action('voiceNote',{blob,label}),
     autoSeat,play:miniGame.open,fan:data=>client.action('fan',data),
     leave(){
       hub.leave();

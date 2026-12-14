@@ -1,5 +1,6 @@
 // Single set of controls shared by the desktop bar and compact menus.
 const paths = {
+  mic:'M8 6a4 4 0 0 1 8 0v6a4 4 0 0 1-8 0z M5 11v1a7 7 0 0 0 14 0v-1 M12 19v3 M9 22h6',
   mug:'M4 7v13h12V7M4 8h12M16 10h3q2 0 2 2v3q0 2-2 2h-3M8 11v6m4-6v6M4 7a2 2 0 0 1 0-4h2q2-3 5 0h3q3 0 2 4',
   compass:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M16.5 7.5l-2.8 6.2-6.2 2.8 2.8-6.2z',
   play:'M3 5h18v14H3z M10 9l5 3-5 3z',

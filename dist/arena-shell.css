@@ -419,3 +419,69 @@ body.playing #gameHud #gamesToggle { min-height:28px; height:28px; margin-right:
  .arena-footer #autoSeat{padding-inline:4px}
  .arena-footer .actions button,#playerTools button,#openSeatMap{width:30px}
 }
+
+/* Keep the controls reachable as the seat/status area changes width. */
+.arena-footer #memes {
+  max-width:660px; padding:0; gap:3px; height:40px; align-items:center;
+  background:transparent; border:0; container:toolbar / inline-size;
+}
+#memes :is(#chatToggle,#recordVoice,#browsePhrases) {
+  width:34px; min-width:0; height:36px; padding:0; gap:5px;
+  justify-content:center; flex:none; font-size:13px;
+}
+#memes #recordVoice { color:var(--mint); background:#193333 }
+#memes #chatToggle { color:#c6d1e3; background:#1b2637 }
+#memes :is(#chatToggle,#recordVoice,#browsePhrases) span { display:none }
+#voiceShortcuts { display:flex; flex:1; min-width:0; gap:4px; container:voices / inline-size }
+#memes #voiceShortcuts button {
+  flex:1 1 0; min-width:0; height:36px; gap:5px; padding:0 3px;
+  background:#1b2636; border:1px solid #314056; font:600 13px system-ui;
+}
+#voiceShortcuts kbd {
+  color:var(--mint); font:700 11px system-ui; padding:2px 4px;
+  border:1px solid #406460; background:#203c40; border-radius:5px;
+}
+#voiceShortcuts span { overflow:hidden; text-overflow:ellipsis }
+#memes #voiceShortcuts button:hover { background:#293c51; border-color:#608192 }
+#memes #voiceShortcuts button:active { background:#254644 }
+@container toolbar (min-width:480px) {
+  #memes #recordVoice,#memes #browsePhrases { width:auto; padding-inline:8px }
+  #memes :is(#recordVoice,#browsePhrases) span { display:inline }
+}
+@container voices (width < 388px) { #memes #voiceShortcuts button:nth-child(n+4) { display:none } }
+@container voices (width < 294px) { #memes #voiceShortcuts button:nth-child(n+3) { display:none } }
+@container voices (width < 194px) { #voiceShortcuts kbd { display:none } }
+@container voices (width < 155px) { #memes #voiceShortcuts button:nth-child(n+2) { display:none } }
+@media(min-width:651px) and (max-width:1050px) {
+  .arena-footer { gap:5px }
+  .arena-footer #openSeatMap { width:32px; padding:0 }
+  .arena-footer #openSeatMap span { display:none }
+  .arena-footer #memes :is(#chatToggle,#recordVoice,#browsePhrases) { width:31px }
+}
+@media(max-width:540px) {
+  :root { --bar:98px }
+  .arena-footer { padding-top:41px }
+  .arena-footer #memes { container-type:normal; justify-content:space-evenly; gap:0 }
+  #memes :is(#chatToggle,#recordVoice,#browsePhrases) { flex:1; width:auto; max-width:46px }
+  #voiceShortcuts { position:absolute; inset:7px var(--gutter) auto; gap:5px }
+}
+#voicePanel {
+  width:min(360px,94vw); padding:18px; border-radius:16px; border:1px solid #38465b;
+  background:#151f2e; color:var(--ink); box-shadow:0 15px 60px #02060b99;
+}
+#voicePanel::backdrop { background:#02081766 }
+#voicePanel .note-heading,#voicePanel .note-controls { display:flex; align-items:center; gap:10px; justify-content:space-between }
+#voicePanel #discardNote { padding:0 8px; font-size:21px; color:var(--dim); background:transparent; border:0 }
+#voicePanel #noteStatus { color:#c2d3e5; font-size:14px; line-height:1.6 }
+#notePreview { width:100%; height:40px; margin-bottom:14px }
+#voicePanel .note-controls button { flex:1; font-size:14px; height:39px }
+#voicePanel :is(#submitNote,#stopNote) { color:#22160d; background:var(--accent); font-weight:700 }
+#clipImport:not([hidden]) { display:grid; gap:12px; margin-top:14px; font-size:14px }
+#clipImport input { display:block; max-width:100%; margin-top:8px }
+#customClips { margin-top:8px; color:var(--mint); font-size:13px }
+#noteAlert,#messages .note-play {
+  background:#1c3638; border:1px solid #416563; color:#aaf4de; padding:6px 12px; font-size:14px;
+}
+#noteAlert { position:fixed; z-index:48; bottom:calc(var(--bar) + 12px); left:50%; transform:translateX(-50%); max-width:85vw; box-shadow:0 6px 24px #0006 }
+#messages .note-play::before { content:'▶ '; font-size:12px }
+#messages .note-play[aria-pressed=true]::before { content:'Ⅱ ' }

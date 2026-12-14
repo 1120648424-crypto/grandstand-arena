@@ -44,7 +44,7 @@ def test_moving_target_nickname_and_invitation(viewer):
     finally:
         b.keyboard.up('w')
     expect(a.locator('#stage')).to_have_attribute('data-walking-players','0')
-    expect(a.locator('#stage')).to_have_attribute('data-visible-players','1')
+    expect(a.locator('#stage')).to_have_attribute('data-visible-players','2')
     a.mouse.click(450,500)
     expect(a.locator('#spectatorName')).to_have_text('蓝色看台')
     expect(a.locator('#spectatorPanel')).not_to_contain_text('抽烟')
@@ -242,3 +242,32 @@ def test_duo_contact_and_cleanup(viewer):
     assert .18<result['cups']<.2,result
     assert result['remaining']==2 and not result['active']
     assert result['angles']==[0,0] and result['locations']==[-.35,.35]
+
+
+def test_overlapping_peers_stay_visible_pickable_and_settle(viewer):
+    page=viewer('SPACE01')
+    result=page.evaluate("""async()=>{
+      const T=await import('./vendor/three.js');
+      const {createVenuePlayers}=await import('./venue-players.js');
+      const group=new T.Group(),stage=document.createElement('div');
+      const peers=createVenuePlayers(group,stage,new Map([[6,group]]));
+      const eye=new T.Vector3(0,1.6,10.2),start=performance.now();
+      const roster=['a','b','c','d','e'].map(id=>({id,appearance:{style:'fan'},position:{x:0,z:10.2,yaw:0}}));
+      peers.sync(roster,'me',6,'esports');
+      peers.animate(start,.016,eye,false);
+      const bodies=roster.map(({id})=>peers.model(id));
+      const points=[eye,...bodies.map(body=>body.position.clone())];
+      const spaced=points.every((p,i)=>points.slice(0,i).every(q=>p.distanceTo(q)>.71));
+      const cam=new T.PerspectiveCamera(75,1.4,.1,100);
+      cam.position.copy(eye);cam.updateMatrixWorld();
+      const picks=points.slice(1).map(p=>peers.pick(p.clone().add(new T.Vector3(0,1.2,0)).project(cam),cam));
+      peers.animate(start+100,.016,eye,false,eye,Math.PI);
+      const fixed=bodies.every((b,i)=>b.visible&&b.position.equals(points[i+1]));
+      const visible=stage.dataset.visiblePlayers;
+      peers.sync(roster.slice(0,1),'me',6,'esports');
+      peers.move('a',{x:0,z:7.7,yaw:0});
+      for(let i=1;i<=150;i++)peers.animate(start+i*16,.016,eye,false);
+      const end=peers.model('a').position;
+      return {visible,spaced,picks,fixed,x:end.x,z:end.z,idle:!peers.needsFrame(start+3000)};
+    }""")
+    assert result==dict(visible='5',spaced=True,picks=['a','b','c','d','e'],fixed=True,x=0,z=7.7,idle=True),result

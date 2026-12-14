@@ -43,9 +43,9 @@ async function startServer(t) {
       first: await nextEvent(),
       nextEvent,
       close: () => controller.abort(),
-      send: (action, fields = {}) => fetch(
+      send: (action, fields = {}, body) => fetch(
         `${address}action?${new URLSearchParams({...Object.fromEntries(query), ...fields, action})}`,
-        {method: 'POST'},
+        {method: 'POST',body},
       ),
     };
   };
@@ -230,4 +230,30 @@ test('late and duplicate movements cannot rewind the room snapshot', async t => 
   const observer=await connect(6,'esports');
   const peer=observer.first.data.players.find(p=>p.id===walker.first.data.selfId);
   assert.deepEqual(peer.position,position);
+});
+
+test('room voice checks identity, audio type, size, duplicate sends and room scope', {timeout:8000}, async t=>{
+  const connect=await startServer(t);
+  const host=await connect(6,'esports',{scope:'private:VOICE1'});
+  const listener=await connect(6,'esports',{scope:'private:VOICE1'});
+  const other=await connect(6,'esports',{scope:'private:VOICE2'});
+  await host.nextEvent();
+  const fields={selfId:host.first.data.selfId};
+  const audio=new Blob(['OggS',new Uint8Array(80)],{type:'audio/ogg'});
+  const send=(data,body=audio)=>host.send('voiceNote',data,body).then(r=>r.status);
+  assert.equal(await send({}),403);
+  assert.equal(await send({selfId:listener.first.data.selfId}),403);
+  assert.equal(await send({...fields,scope:'private:VOICE2'}),403);
+  assert.equal(await send(fields,new Blob(['incorrect'],{type:'text/plain'})),415);
+  assert.equal(await send(fields,new Blob(['broken'],{type:'audio/webm'})),400);
+  assert.equal(await send(fields,new Blob([new Uint8Array(262145)],{type:'audio/mp4'})),413);
+  assert.equal(await send(fields),204);
+  const event=await listener.nextEvent();
+  assert.equal(event.type,'voiceNote');
+  assert.equal(event.data.id,fields.selfId);
+  assert.equal(event.data.audio,'data:audio/ogg;base64,'+Buffer.from(await audio.arrayBuffer()).toString('base64'));
+  assert.deepEqual(await host.nextEvent(),event);
+  assert.equal(await send(fields),429);
+  await other.send('chat',{message:'isolated'});
+  assert.equal((await other.nextEvent()).data.message,'isolated');
 });

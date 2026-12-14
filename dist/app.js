@@ -1,3 +1,4 @@
+import {voiceNotes} from './voice-notes.js';
 import {schedulePlayer} from './schedule-player.js';
 import {initWatch} from './watch.js';
 import {preview as previewFixture} from './fixture-preview.js';
@@ -38,6 +39,7 @@ function syncSceneVisibility(){
 }
 const sceneVisibilityObserver=new MutationObserver(syncSceneVisibility);
 for(const id of ['home','teamPanel','statsPanel','chatPanel','panel','gamesPanel','companionPanel','fanPanel'])sceneVisibilityObserver.observe(el(id),{attributes:true,attributeFilter:['hidden']});
+sceneVisibilityObserver.observe(el('voicePanel'),{attributes:true,attributeFilter:['open']});
 document.addEventListener('visibilitychange',syncSceneVisibility);
 syncSceneVisibility();
 let muted=false,last=0,lastSmoke=-Infinity,venueControls;
@@ -56,7 +58,26 @@ function receive(kind,data,self){if(kind==='reaction'){
  arena?.react(data.type,data.id,self,data.type==='smoke'?crowd.exhale:undefined);
  if(data.type==='gas')crowd.puff(gasCue);
  crowd.react(data.type);
-}else if(kind==='chat'){if(data.voice==='1'&&!watch.active())playQuickVoice(data.message);if(danmuEnabled&&!watch.active()){const line=document.createElement('span');line.className='danmu';line.style.setProperty('--track',String(Math.random()));line.textContent=data.message;el('danmuLayer').append(line);line.addEventListener('animationend',()=>line.remove());}const li=document.createElement('li');li.textContent=(self?'你':data.name||'观众')+' · '+data.message;el('messages').append(li);if(el('messages').children.length>60)el('messages').firstChild.remove();if(!el('chatPanel').hidden)li.scrollIntoView({block:'nearest'})}}
+}else if(kind==='chat'){
+ const show=!watch.active()&&!document.hidden;
+ if(data.voice==='1'&&show)playQuickVoice(data.message);
+ if(danmuEnabled&&show&&(!data.audio||data.message!=='语音消息')){
+  const line=document.createElement('span');
+  line.className='danmu';
+  line.style.setProperty('--track',String(Math.random()));
+  line.textContent=data.message;
+  el('danmuLayer').append(line);
+  line.addEventListener('animationend',()=>line.remove());
+ }
+ const li=document.createElement('li'),list=el('messages');
+ li.textContent=(self?'你':data.name||'观众')+' · ';
+ if(data.audio)notes.append(li,data,self,show);
+ else li.append(data.message);
+ list.append(li);
+ if(list.children.length>60)list.firstChild.remove();
+ if(!el('chatPanel').hidden)li.scrollIntoView({block:'nearest'});
+}
+}
 const send=(kind,data)=>venueControls?.send(kind,data);
 function react(type){
  if((type==='smoke'&&(smoke.active()||(arena?.thirdPerson()&&performance.now()-lastSmoke<2600)))||Date.now()-last<350)return;
@@ -94,12 +115,22 @@ el('chatForm').onsubmit = event => {
 };
 el('mute').onclick=()=>{muted=!muted;crowd.mute(muted);el('crowdMuteState').textContent=muted?'关':'开';el('mute').setAttribute('aria-pressed',String(muted))};
 
+const keys=new Map();
+function bindKey(button,key){
+ keys.set(key,button);
+ button.setAttribute('aria-keyshortcuts',key);
+ if(!button.title.includes(' · '+key))button.title=(button.title||button.textContent.trim())+' · '+key;
+}
+for(const [key,id] of Object.entries({T:'chatToggle',M:'recordVoice',G:'browsePhrases',H:'extraReactions',J:'autoSeat',K:'openSeatMap',U:'danmuToggle',I:'danmuSettings',O:'mute'})){
+ bindKey(el(id),key);
+}
+shortcuts.slice(0,10).forEach((button,index)=>bindKey(button,String(index)));
 window.addEventListener('keydown',e=>{
- if(e.repeat||e.ctrlKey||e.metaKey||e.altKey||watch.active()||!el('home').hidden||document.body.classList.contains('playing'))return;
- if(e.target.isContentEditable||['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName)||document.querySelector('aside:not([hidden]),dialog[open]'))return;
+ if(e.defaultPrevented||e.isComposing||e.repeat||e.ctrlKey||e.metaKey||e.altKey||e.shiftKey||watch.active()||!el('home').hidden||document.body.classList.contains('playing'))return;
+ if(e.target.isContentEditable||['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName)||document.querySelector('aside:not([hidden]),dialog[open],:popover-open'))return;
  if(e.code==='Space'&&e.target.tagName==='BUTTON')return;
- const b=e.code==='Space'?buttons.find(b=>b.dataset.type==='cheer'):/^\d$/.test(e.key)?shortcuts[Number(e.key)]:null;
- if(b){e.preventDefault();b.click()}
+ const button=e.code==='Space'?buttons.find(b=>b.dataset.type==='cheer'):keys.get(e.key.toUpperCase());
+ if(button&&!button.disabled){e.preventDefault();button.click()}
 });
 
 const phrases=[
@@ -157,7 +188,8 @@ const voiceClips = new Map([
 const voicePlayer = new Audio();
 function playQuickVoice(message) {
  const clip = voiceClips.get(message);
- if (!clip || voicePlayer.muted || voicePlayer.volume === 0) return;
+ if (!clip || clip.file==='local' || voicePlayer.muted || voicePlayer.volume === 0) return;
+ notes.clearPlayback();
  voicePlayer.src = './assets/voices/' + clip.file;
  voicePlayer.play().catch(error => {
   if (error.name !== 'AbortError') console.warn('弹幕语音播放失败', error);
@@ -223,12 +255,36 @@ function phraseButton(phrase) {
  button.textContent = clip ? '🔊 ' + (clip.label ?? phrase) : phrase;
  button.title = phrase;
  button.onclick = () => {
-  send('chat', clip ? {message:phrase, voice:'1'} : {message:phrase});
+  if(notes.clips.has(phrase))void notes.sendClip(phrase);
+  else send('chat', clip ? {message:phrase, voice:'1'} : {message:phrase});
   recent = [phrase, ...recent.filter(item => item !== phrase)].slice(0,12);
   savePreference('arena.recentPhrases', JSON.stringify(recent));
   if (picker.matches(':popover-open')) picker.hidePopover();
  };
  return button;
+}
+
+const notes=voiceNotes((blob,label)=>venueControls.sendVoice(blob,label),voicePlayer,refreshVoices);
+function refreshVoices(){
+ const saved=['我 Chovy','Niceee！'].filter(name=>notes.clips.has(name));
+ for(const name of saved){
+  if(!phrases.includes(name))phrases.unshift(name);
+  voiceClips.set(name,{file:'local'});
+ }
+ const voices=[...saved,'kskbl','zdjd','黑子说话！','我是冠军他是什么'].slice(0,4);
+ el('voiceShortcuts').replaceChildren(...voices.map((phrase,index)=>{
+  const button=phraseButton(phrase),key='ZXCN'[index];
+  const label=voiceClips.get(phrase).label||phrase;
+  button.title=label;
+  button.setAttribute('aria-label','语音弹幕 '+label);
+  const kbd=document.createElement('kbd'),name=document.createElement('span');
+  kbd.textContent=key;
+  name.textContent=phrase==='我是冠军他是什么'?'我是冠军':label;
+  button.replaceChildren(kbd,name);
+  bindKey(button,key);
+  return button;
+ }));
+ showPhrases();
 }
 
 function showPhrases() {
@@ -240,7 +296,7 @@ el('morePhrases').onclick = () => {
  phraseOffset = (phraseOffset + 6) % phrases.length;
  showPhrases();
 };
-showPhrases();
+refreshVoices();
 
 function renderPicker() {
  const term = normalizePhrase(query.value);
@@ -462,7 +518,7 @@ const hub=initFanHub({arena,companion,crowd,media,stopSmoke:smoke.stop,controls:
  equip(key,value){appearance[key]=value;applyAppearance();}
 });
 venueControls=initVenueControls({arena,hub,getAppearance:()=>({...appearance,jersey:appearance.jerseyColor}),receive,onSource:connectRoomSource,onSelection:rememberRoomSelection,clearRoomActivity(){
- el('messages').replaceChildren();el('danmuLayer').replaceChildren();el('effects').querySelectorAll('.reaction-effect').forEach(node=>node.remove());smoke.stop();lastSmoke=-Infinity;crowd.clear();voicePlayer.pause();
+ el('messages').replaceChildren();el('danmuLayer').replaceChildren();el('effects').querySelectorAll('.reaction-effect').forEach(node=>node.remove());smoke.stop();lastSmoke=-Infinity;crowd.clear();notes.reset();
 }});
 applyAppearance();
 const panels={fanToggle:"fanPanel",companionToggle:'companionPanel',settings:'panel',chatToggle:'chatPanel',teamToggle:'teamPanel',statsToggle:'statsPanel',gamesToggle:'gamesPanel'};
@@ -481,12 +537,16 @@ const watch=initWatch({
    crowd.mute(enabled||muted);
    if(enabled){
      hub.pauseInteractions();
-     voicePlayer.pause();el('danmuLayer').replaceChildren();
+     notes.reset();el('danmuLayer').replaceChildren();
      window.speechSynthesis?.cancel();
    }
  }
 });
-function closePanel(panel){panel.hidden=true;panel.classList.remove('over-home')}
+function closePanel(panel){
+ if(panel.contains(document.activeElement))document.activeElement.blur();
+ panel.hidden=true;
+ panel.classList.remove('over-home');
+}
 for(const close of document.querySelectorAll('.dismiss,#close,#chatClose'))close.onclick=()=>closePanel(close.closest('aside'));
 document.addEventListener('pointerdown',event=>{
  if(!event.target.closest('#stage'))return;
@@ -588,7 +648,7 @@ for(const mode of ['public','host']){
 }
 // Esc 关闭面板
 document.addEventListener('keydown',e=>{
- if(e.defaultPrevented||e.key!=='Escape'||document.querySelector(':popover-open')||el('seatMap').open)return;
+ if(e.defaultPrevented||e.key!=='Escape'||document.querySelector(':popover-open,dialog[open]'))return;
  const open=[...document.querySelectorAll('aside:not([hidden])')].pop();
  if(open)closePanel(open);
  else if(document.body.classList.contains('seat-cinema'))el('walkToggle').click();

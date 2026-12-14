@@ -39,25 +39,33 @@ export function createVenueRoom({update, receive}) {
     connection.onerror = () => {
       if (attempt === revision && state.status !== 'full') publish('connecting', selection);
     };
-    for (const type of ['move', 'chat', 'reaction', 'game','fan']) {
+    for (const type of ['move', 'chat', 'voiceNote', 'reaction', 'game','fan']) {
       connection.addEventListener(type, event => {
         if (attempt !== revision || state.status !== 'joined') return;
         const data = JSON.parse(event.data);
-        if(type==='game'||type==='fan'||data.id!==state.selfId)receive(type,data);
+        if(type==='voiceNote'||type==='game'||type==='fan'||data.id!==state.selfId)receive(type,data);
       });
     }
   }
 
   async function action(type, fields = {}) {
-    if (state?.status === 'local') return 204;
+    if (state?.status === 'local') return type==='voiceNote'?503:204;
     if (state?.status !== 'joined') return 503;
     const attempt = revision;
     if(type==='move')fields={...fields,seq:++moveSeq};
     const {theme, capacity, scope, selfId} = state;
     const url = new URL('./arena-room/action', import.meta.url);
-    url.search = new URLSearchParams({...(type==='fan'?{}:fields), theme, capacity, scope, session, selfId, action: type});
+    let query=fields,body;
+    if(type==='voiceNote'){
+      query={label:fields.label||''};
+      body=fields.blob;
+    }else if(type==='fan'){
+      query={};
+      body=JSON.stringify(fields);
+    }
+    url.search = new URLSearchParams({...query, theme, capacity, scope, session, selfId, action: type});
     try {
-      const response = await fetch(url, {method: 'POST',body:type==='fan'?JSON.stringify(fields):undefined});
+      const response = await fetch(url, {method: 'POST',body});
       return attempt === revision && selfId === state?.selfId ? response.status : 503;
     } catch {
       return 503;
