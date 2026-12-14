@@ -1,7 +1,7 @@
 import {plazaActions} from './plaza-actions.js';
 import {interior,accents} from './plaza-rooms.js';
 import * as T from './vendor/three.js';
-import {supporter,setSupporterAction} from './supporter.js';
+import {supporter,setSupporterAction,advanceGait} from './supporter.js';
 import {orangeCat} from './orange-cat.js';
 
 export const locations=['球员通道','球迷酒吧','球迷商店','荣誉陈列室','VIP 包厢','街头篮球场','足球点球区','电竞训练区','合影打卡区'];
@@ -149,6 +149,7 @@ export function plaza(host,near,enter,tryItem,interact){
  function draw(now){
    frame=0;if(!active)return;
    const dt=Math.max(0,Math.min(.05,(now-last)/1000));last=now;
+   const oldX=p.x,oldZ=p.z;
    const scripted=actions.update(now,dt);
    if(scripted||actions.seated())target.copy(p);
    if(keys.size&&!scripted&&!actions.seated()){
@@ -166,10 +167,10 @@ export function plaza(host,near,enter,tryItem,interact){
      if(dz&&free(p.x,p.z+dz)){p.z+=dz;walking=true;}
      if(walking){
        player.rotation.y=Math.atan2(dx,dz);
-       if(player.userData.action!=='walk'||now>player.userData.until-200)setSupporterAction(player,'walk');
+
      }else target.copy(p);
    }
-   if(!walking&&!scripted&&player.userData.action==='walk'){setSupporterAction(player,'stand');player.rotation.y=0;}
+   const gait=advanceGait(player,actions.seated()?0:Math.hypot(p.x-oldX,p.z-oldZ),dt);
    if(!inside){
      let index=0,min=Infinity;
      for(const [i,[x,z]] of spots.entries()){
@@ -191,7 +192,7 @@ export function plaza(host,near,enter,tryItem,interact){
    if(!actions.drinking())player.userData.animate(now,true);
    cat.pose('cheer',Math.min(1,Math.max(0,1-(until-now)/2000)));
    renderer.render(scene,inside?insideCam:cam);
-   if(scripted||actions.busy()||walking||keys.size||now<until||(inside&&now<arrival+520))start();
+   if(scripted||gait.weight||actions.busy()||walking||keys.size||now<until||(inside&&now<arrival+520))start();
  }
  canvas.onpointerdown=e=>{
    canvas.focus({preventScroll:true});

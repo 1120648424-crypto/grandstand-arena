@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="arena-shell.css">
 <link rel="stylesheet" href="highlights.css">
 <link rel="stylesheet" href="watch.css">
+<link rel="stylesheet" href="social.css">
 <body>
 
 <!-- 首页（登录前入口） -->
@@ -42,6 +43,7 @@
                 <option value="bili">哔哩哔哩</option>
                 <option value="douyin">抖音直播</option>
                 <option value="douyu">斗鱼直播</option>
+                <option value="cctv">央视体育</option>
               </select>
             </label>
             <label>直播间号或官方链接 <input id="publicRoomId" placeholder="如 660000"></label>
@@ -58,6 +60,7 @@
                 <option value="bili">哔哩哔哩</option>
                 <option value="douyin">抖音直播</option>
                 <option value="douyu">斗鱼直播</option>
+                <option value="cctv">央视体育</option>
               </select>
             </label>
             <label>直播间号或官方链接 <input id="hostRoomId" placeholder="如 660000"></label>
@@ -109,12 +112,54 @@
         <h2>近期赛事</h2>
         <span class="home-schedule-live"><i></i> <span id="scheduleLiveTag">直播预告 · 加载中</span></span>
       </div>
-      <div id="homeSchedule" class="home-schedule-grid"></div>
+      <div class="schedule-layout">
+        <section id="schedulePlayer" aria-label="赛事小窗" hidden>
+          <strong id="miniTitle"></strong>
+          <div class="mini-head">
+            <select aria-label="免费播放线路"></select>
+            <button type="button" data-mini="reload">重试</button>
+            <button type="button" data-mini="close" aria-label="关闭小窗">×</button>
+          </div>
+          <div class="mini-screen"></div>
+          <div class="mini-tools">
+            <a target="_blank" rel="noopener noreferrer">打开原站 ↗</a>
+            <button type="button" data-mini="tab" title="仅在本机小窗播放所选标签页">接入标签页</button>
+            <button type="button" data-mini="full">全屏</button>
+          </div>
+          <small role="status"></small>
+        </section>
+        <div id="homeSchedule" class="home-schedule-grid"></div>
+      </div>
+      <template id="tvMiniDocument">
+        <meta charset="utf-8"><style>
+          body{margin:0;background:#06090e;color:white;overflow:hidden}
+          #player{width:100vw;height:100vh}
+        </style><div id="player"></div>
+        <script>
+         const report=state=>parent.postMessage({tvMini:state},'*');
+         document.addEventListener('playing',()=>report('playing'),true);
+         new MutationObserver(()=>{
+          if(/版权|无法播放|禁止播放/.test(document.getElementById('player')?.textContent||''))report('restricted');
+         }).observe(document.body,{subtree:true,childList:true});
+        </script>
+        <script src="https://js.player.cntv.cn/creator/liveplayer.js" onerror="report('failed')"></script>
+        <script>
+         try{createLivePlayer({divId:'player',w:innerWidth,h:innerHeight,t:'CHANNEL_ID',
+          playerType:'small',isHttps:'true',isAutoPlay:'true',ruleVisible:false})}
+         catch{report('failed')}
+        </script>
+      </template>
       <dialog id="fixturePreview" aria-labelledby="fixtureTitle">
         <div class="fixture-top"><small id="fixtureMeta"></small><button aria-label="关闭赛事预览" id="fixtureClose">×</button></div>
         <h2 id="fixtureTitle"></h2>
         <div class="fixture-duel"><b id="fixtureA"></b><span id="fixtureVS">VS</span><b id="fixtureB"></b></div>
         <p id="fixtureTime"></p><p id="fixtureAngle"></p>
+        <div id="fixtureBroadcast" hidden>
+          <button id="fixtureWatch" class="primary" type="button">进入看台观看</button>
+          <button id="fixtureHost" type="button">开好友房</button>
+          <a id="fixtureOfficial" target="_blank" rel="noopener noreferrer"></a>
+          <small id="fixtureGuide"></small>
+        </div>
         <section class="fixture-pick">
           <h3 id="fixtureLabel">比分预测</h3><strong id="fixtureScore"></strong>
           <p id="fixtureMethod"></p>
@@ -135,14 +180,14 @@
   <div class="hall-controls">
     <select id="venueTheme" aria-label="场馆主题" title="切换场馆"></select>
     <select id="roomCapacity" aria-label="房间人数上限" title="房间人数上限"></select>
-    <small id="presence" role="status">正在连接房间</small>
+    <button id="presence" type="button" title="查看房友，选择互动对象" aria-live="polite">正在连接房间</button>
   </div>
   <nav id="hallLinks" aria-label="场馆功能"></nav>
   <div id="streamTools">
     <button id="watchNow" data-icon="play" title="专注观看 · V" aria-label="看直播"><span>看直播</span></button>
     <button id="sourceSwitch" data-icon="tune" title="直播源" aria-label="直播源" aria-controls="panel"><span>直播源</span></button>
   </div>
-  <button id="castNow" data-icon="cast" aria-label="投屏" title="投屏"><span>投屏</span></button>
+  <button id="castNow" data-icon="cast" aria-label="投屏" title="本机投屏 · 仅自己可见"><span>投屏</span></button>
   <div class="watch-club">
     <button id="fanToggle" aria-label="球迷中心" data-icon="fans" hidden aria-controls="fanPanel"><span>球迷中心</span></button>
     <div id="acDock" hidden>
@@ -158,6 +203,11 @@
   <button id="teamToggle" data-icon="user">我的角色</button>
   <button id="statsToggle" data-icon="calendar">赛事中心</button>
   <button id="settings" data-icon="settings">登录 / 直播源</button>
+  <button id="roomShare" data-icon="cast">房间共享</button>
+  <button id="viewPerson" data-icon="user" aria-pressed="false">第三人称</button>
+  <button id="roomSocial" data-icon="fans">同房互动</button>
+  <button id="roomMic" data-icon="sound" aria-pressed="false">开启语音</button>
+  <button id="roomPredict" data-icon="fire">阿橙 · 智能预测</button>
   <button id="full" data-icon="expand">全屏</button>
   <button id="controlHelp" data-icon="keys" popovertarget="movementHelp">操作指南</button>
 </nav>
@@ -180,6 +230,7 @@
   <button id="jumpLive" hidden title="回到直播进度">回到直播</button>
   <a id="watchOfficial" title="打开官方直播间" target="_blank" rel="noopener noreferrer" hidden>官网 ↗</a>
   <button id="watchRetry" data-icon="retry" aria-label="重新连接" title="重新连接" hidden><span>重载</span></button>
+  <button data-drink data-icon="mug" aria-label="喝酒 · 1 积分"><span>1 分</span></button>
   <button id="watchFull" data-icon="expand" title="全屏" aria-label="全屏"><span>全屏</span></button>
 </nav>
 <button id="watchReveal" hidden aria-label="显示直播控制" title="显示直播控制"><i></i></button>
@@ -231,18 +282,20 @@
     <div id="acCards"></div>
   </section>
   <section id="acConfig" hidden>
-    <h3>DeepSeek</h3>
-    <p>启用后，自由对话会将问题、最近三轮对话、记分板和首页赛程发送给 DeepSeek。连接失败时自动使用本机模型。</p>
+    <h3>阿橙的模型</h3>
+    <p>启用云端后，问题、最近三轮对话、记分板和首页赛程会发给当前服务。连接失败时使用本机备用。</p>
     <form id="acConnect">
+      <label for="acProvider">模型服务</label>
+      <select id="acProvider"></select>
       <label for="acKey">API 密钥</label>
-      <input id="acKey" type="password" autocomplete="off" placeholder="sk-…" maxlength="164" required>
+      <input id="acKey" type="password" autocomplete="off" placeholder="sk-…" maxlength="259" required>
       <small>验证成功后保存在本机 macOS 钥匙串，直到你主动删除。验证会发起一次简短的 API 请求。</small>
       <button type="submit">验证并启用</button>
     </form>
     <button id="acDisconnect" hidden>切回本机</button>
     <button id="acDelete" hidden>删除密钥</button>
     <p id="acConfigNote" role="status"></p>
-    <a href="https://platform.deepseek.com/api_keys" target="_blank" rel="noreferrer">前往 DeepSeek 获取密钥 ↗</a>
+    <a id="acConsole" href="https://platform.deepseek.com/api_keys" target="_blank" rel="noreferrer">前往 DeepSeek 获取密钥 ↗</a>
   </section>
   <div id="acDiscuss" hidden><span></span><button>返回记分</button></div>
   <div class="ac-match">
@@ -287,9 +340,17 @@
 <button id="seatCat" aria-label="和阿橙击掌"><small>阿橙 · 击掌</small></button>
 <button id="fanScore" hidden></button>
 <div id="fanLights" aria-hidden="true"></div>
+<div id="tossReady" hidden>
+ <strong id="tossHint"></strong><button id="pickFromRoom">选房友</button><button id="cancelToss" aria-label="取消投掷">×</button>
+</div>
+<div id="throwFeed" aria-hidden="true"></div>
+<div id="throwHits" aria-hidden="true"></div>
+<button id="gestureReply" type="button" hidden></button>
+<canvas id="handView" aria-hidden="true" hidden></canvas>
+<div id="sipFeedback" role="status" hidden></div>
 <div id="fanToast" role="status" hidden></div>
 <aside id="fanPanel" hidden aria-label="球迷中心">
-  <div class="fan-head"><div><small>GRANDSTAND / CLUB</small><h2>球迷中心</h2></div><button id="fanToAc">阿橙陪看</button><button class="dismiss" aria-label="关闭球迷中心">×</button></div>
+  <div class="fan-head"><div><small>GRANDSTAND / CLUB</small><h2>球迷中心</h2></div><button data-drink data-icon="mug" aria-label="喝酒 · 1 积分">1 分</button><button id="fanToAc">阿橙陪看</button><button class="dismiss" aria-label="关闭球迷中心">×</button></div>
   <nav id="fanNav">
     <button data-tab-f="match">比赛</button><button data-tab-f="team">应援</button><button data-tab-f="social">好友</button>
     <button data-tab-f="explore">探索</button><button data-tab-f="me">我的</button>
@@ -382,6 +443,7 @@
       </div>
       <div class="avatar-actions" aria-label="动作试播">
         <button type="button" data-preview-action="smoke">抽烟</button>
+        <button type="button" data-preview-action="upset">以下犯上</button>
         <button type="button" data-preview-action="walk">走路</button>
         <button type="button" data-preview-action="clap">鼓掌</button>
         <button type="button" data-preview-action="raise">振臂</button>
@@ -394,10 +456,18 @@
       </div>
     </div>
     <div class="avatar-controls">
+      <form id="nicknameForm"><input id="nickname" maxlength="12" aria-label="昵称" placeholder="昵称 · 最多 12 个字" autocomplete="off"><button>保存昵称</button></form>
+      <details id="looks">
+        <summary>我的搭配</summary>
+        <div id="lookPresets"></div>
+        <form id="saveLook"><input id="lookName" maxlength="12" placeholder="搭配名称" aria-label="搭配名称"><button>保存当前</button></form>
+        <div id="savedLooks"></div><small id="lookStatus" role="status"></small>
+      </details>
       <nav class="avatar-tabs" aria-label="造型编辑">
         <button type="button" data-editor-view="style" aria-pressed="true">造型</button>
         <button type="button" data-editor-view="outfit" aria-pressed="false">衣橱</button>
         <button type="button" data-editor-view="face" aria-pressed="false">捏脸</button>
+        <button type="button" data-editor-view="accessories" aria-pressed="false">配饰</button>
       </nav>
       <div id="avatar-style">
   <section class="fan-styles" aria-label="卡通人物款式">
@@ -448,7 +518,13 @@
         </label>
   <label>支持的主队 <select id="team"></select></label>
   <label>队服颜色 <input id="jerseyColor" type="color" value="#ff8038"></label>
-        <label>背名 / ID <input id="backName" maxlength="8" placeholder="如 07 或昵称"></label>
+        <label>背名 / ID <input id="backName" maxlength="8" placeholder="昵称"></label>
+        <label>球衣背号 <input id="kitNumber" inputmode="numeric" maxlength="2" placeholder="默认号码"></label>
+      </div>
+      <div id="avatar-accessories" hidden>
+        <label>眼镜<select id="glasses"><option value="none">不戴</option><option value="round">黑框圆镜</option><option value="team">应援色镜框</option><option value="sun">墨镜</option></select></label>
+        <label>应援脸彩<select id="paint"><option value="none">无</option><option value="bars">主队双色条</option><option value="star">金星</option></select></label>
+        <label>肤色<select id="tone"><option value="peach">暖桃</option><option value="ivory">象牙</option><option value="wheat">小麦</option><option value="cocoa">可可</option></select></label>
       </div>
       <div id="avatar-face" hidden>
         <div id="faceControls"></div>
@@ -476,6 +552,7 @@
 <section id="matchOverlay" hidden aria-label="比赛信息">
  <div class="match-bar">
   <div><small id="matchKind"></small><strong id="matchScore"></strong></div>
+  <button data-drink data-icon="mug" aria-label="喝酒 · 1 积分">1 分</button>
   <button id="gameReturn">返回看台</button>
  </div>
  <div id="matchCue" role="status"></div>
@@ -562,6 +639,7 @@
   </nav>
   <div class="actions" aria-label="应援">
     <button id="smokeAction" data-type="smoke" title="抽烟 · 1" aria-label="抽烟"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 16h15v4H3zM7 16v4M21 16v4M16 12c0-3-5-2-5-6 0-1 .5-2 1.5-3M20 12c0-4-4-4-4-7"/></svg><span>抽烟</span></button>
+    <button data-type="upset" title="以下犯上 · 0" aria-label="以下犯上">以下<br>犯上</button>
     <button data-type="cheer" title="欢呼 · 空格" aria-label="🙌 牛逼">🙌</button>
     <button data-type="oooh" title="惊叹" aria-label="😮 哦哦哦">😮</button>
     <button data-type="clap" title="鼓掌" aria-label="👏 鼓掌">👏</button>
@@ -576,14 +654,33 @@
   </div>
 </footer>
 <div id="reactionMenu" class="shell-pop" popover aria-label="更多应援">
+  <div class="social-row"><strong>互动</strong><button id="sortActions">调整顺序</button></div>
+  <div class="drink-info"><span id="drinkProgress"></span><span id="drinkBalance"></span></div>
+  <div id="throwTray" class="prop-tray" role="group" aria-label="选道具，再点房友"></div>
+  <button id="chooseViewer">同房互动</button><button id="quickView">第三人称</button>
   <button data-type="betel">吐槟榔</button>
   <button data-type="sit">坐下</button>
   <button data-type="stand">起身</button>
   <button data-type="walk">走路</button>
   <button data-type="raise">✊ 振臂</button>
-  <button data-type="throw">扔东西</button>
+  <button data-type="throw" title="扔东西">扔东西</button>
+  <button data-type="gas" title="放屁">放屁</button>
+  <button data-type="dance" title="尬舞">尬舞</button>
+  <button data-type="drink" data-drink>喝酒 · 1 分</button>
+  <div id="actionsEnd" hidden></div>
 </div>
 
+<div id="orderPanel" class="shell-pop" popover>
+  <div class="social-row"><strong>应援顺序</strong><button id="orderReset">恢复默认</button></div>
+  <small>排在前面的动作会显示在底栏</small>
+  <div id="orderList"></div>
+  <button id="orderDone">完成</button>
+</div>
+<div id="spectatorPanel" class="shell-pop" popover>
+  <div class="social-row"><strong id="spectatorName">同房互动</strong><button id="spectatorClose">关闭</button></div>
+  <div id="spectatorList"></div>
+</div>
+<div id="cageRequest" hidden><strong></strong><button id="cageYes">接受</button><button id="cageNo">拒绝</button></div>
 <script type="module" src="app.js"></script>
 </body>
 </html>

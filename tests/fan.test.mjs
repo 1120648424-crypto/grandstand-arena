@@ -74,3 +74,85 @@ test('voice signalling only reaches the specified opt-in peer',async()=>{
  assert.equal(b.log.at(-1).type,'signal');
  assert.equal(a.log.length,0);
 });
+
+test('one link owner, ordered playback, no takeover, release on departure',async()=>{
+ const {room,post,a,b}=fixture();
+ const href='https://video.test/movie.mp4';
+ for(const bad of ['data:text/html,hello','http://video.test/movie.mp4','https://a:pass@video.test/']){
+  assert.equal(await post(a,{kind:'share',href:bad}),400);
+ }
+ assert.equal(await post(a,{kind:'share',href}),204);
+ const key=room.share.key;
+ assert.equal(await post(b,{kind:'share',href}),409);
+ assert.equal(await post(b,{kind:'share',stop:true,key}),409);
+ const play={kind:'playback',key,paused:true,time:12,seq:2};
+ assert.equal(await post(b,play),409);
+ assert.equal(await post(a,play),204);
+ assert.equal(await post(a,{...play,seq:1,time:1}),409);
+ assert.equal(room.share.playback.time,12);
+ assert.equal(await post(a,{kind:'share',stop:true,key}),204);
+ assert.equal(await post(b,{kind:'share',href}),204);
+ room.members.delete('b');
+ createFanHub().leave(room,b);
+ assert.equal(room.share,null);
+});
+test('targeted gestures reach observers, cage invitations stay between the pair',async()=>{
+ const {room,post,a,b}=fixture(),c=viewer('c');
+ room.members.set('c',c);
+ for(const target of ['a','other'])assert.equal(await post(a,{kind:'gesture',value:'扔鸡蛋',target}),409);
+ assert.equal(await post(a,{kind:'gesture',value:'抽烟',target:'b'}),400);
+ assert.equal(await post(a,{kind:'gesture',value:'扔鸡蛋',target:'b'}),204);
+ assert.equal(c.log.at(-1).target.id,'b');
+ assert.equal(await post(a,{kind:'cage',target:'b'}),204);
+ const key=b.log.at(-1).key;
+ assert.equal(await post(c,{kind:'cageAnswer',key,accepted:true,target:'a'}),409);
+ assert.equal(await post(b,{kind:'cageAnswer',key,accepted:true,target:'a'}),204);
+ assert.equal(a.log.at(-1).type,'cageResult');
+ assert.equal(c.log.at(-1).type,'gesture');
+ assert.equal(await post(b,{kind:'cageAnswer',key,accepted:true,target:'a'}),409);
+});
+test('ESPN elapsed seconds use football seconds and five-minute NBA overtime',()=>{
+ const event={id:'7',status:{clock:5340,period:2,displayClock:"89'",type:{state:'in'}},
+  competitions:[{competitors:['A','B'].map(displayName=>({team:{displayName},score:0}))}]};
+ assert.equal(unpack(event,'football').seconds,5340);
+ event.status={clock:285,period:5,type:{state:'in'}};
+ assert.equal(unpack(event,'basketball').seconds,2895);
+});
+
+test('all four throws reach the chosen peer and spectators in the same room only',async()=>{
+ for(const value of ['扔鸡蛋','扔菜叶','扔番茄','扔水瓶']){
+  const {room,post,a,b}=fixture(),observer=viewer('c'),outside=viewer('d');
+  room.members.set('c',observer);
+  assert.equal(await post(a,{kind:'gesture',target:outside.player.id,value}),409);
+  assert.equal(await post(a,{kind:'gesture',target:'a',value}),409);
+  assert.equal(await post(a,{kind:'gesture',target:'b',value,from:'c'}),204);
+  assert.equal(await post(a,{kind:'gesture',target:'b',value}),409);
+  assert.equal(await post(b,{kind:'gesture',target:'a',value}),204);
+  for(const person of [a,b,observer]){
+   assert.deepEqual(person.log.map(m=>[m.type,m.from.id,m.target.id,m.value]),
+    [['gesture','a','b',value],['gesture','b','a',value]]);
+  }
+  assert.equal(outside.log.length,0);
+ }
+});
+
+test('only the host can publish a source or offer screen tracks for the active cast',async()=>{
+ const {a,b,room,post}=fixture();
+ room.hostId='a';
+ const share={kind:'share',href:'https://www.huya.com/660000'};
+ assert.equal(await post(b,share),403);
+ assert.equal(await post(a,share),204);
+ const cast={kind:'cast',on:true,seq:1};
+ assert.equal(await post(b,cast),403);
+ assert.equal(await post(a,cast),204);
+ const offer={kind:'screenSignal',target:'b',key:room.cast.key,sdp:{type:'offer',sdp:'test'}};
+ assert.equal(await post(a,offer),204);
+ assert.equal(b.log.at(-1).type,'screenSignal');
+ assert.equal(await post(b,{...offer,target:'a'}),400);
+ assert.equal(await post(b,{...offer,target:'a',sdp:{type:'answer',sdp:'ok'}}),204);
+ assert.equal(await post(a,{...cast,seq:2,on:false}),204);
+ assert.equal(await post(a,cast),409);
+ assert.equal(await post(a,offer),409);
+ room.hostId=null;
+ assert.equal(await post(b,share),403);
+});

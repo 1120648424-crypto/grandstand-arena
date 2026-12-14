@@ -1,7 +1,7 @@
 import {wearCharm} from './fan-charms.js';
 import {catalog} from './fan-gear.mjs';
 import * as T from './vendor/three.js';
-import {avatarOptions, gasCue, smokeCue, smokeDuration} from './avatar-options.mjs';
+import {skinTones, avatarOptions, gasCue, smokeCue, smokeDuration} from './avatar-options.mjs';
 import {makeSmoking} from './avatar-smoking.js';
 import {ellipsoid, fabric, makeBody, pivot} from './avatar-body.js';
 import {makeHead} from './avatar-head.js';
@@ -33,6 +33,7 @@ function crest(team){
    const w=hiX-loX+1,h=hiY-loY+1;if(w<=0||h<=0)return;const scale=242/Math.max(w,h);
    ctx.clearRect(0,0,256,256);ctx.shadowColor='white';ctx.shadowBlur=6;ctx.drawImage(img,loX,loY,w,h,(256-w*scale)/2,(256-h*scale)/2,w*scale,h*scale);
    texture.needsUpdate=true;
+   texture.dispatchEvent({type:'loaded'});
    const front=fronts.get(team);
    if(front){
     paintFront(front.image.getContext('2d'),teamKit(team),texture);
@@ -51,6 +52,20 @@ export function setSupporterAction(person,action,onExhale){
  const duration=action==='smoke'?smokeDuration:action==='sit'||action==='stand'?2400:2200;
  Object.assign(person.userData,{action,actionStart:now,until:now+duration,onExhale});
  return duration;
+}
+
+// Integrate travelled distance, not packet count. Hands stay free for reactions.
+export function advanceGait(model,distance,dt){
+ const gait=model.userData.gait??={phase:0,weight:0,rise:0};
+ const step=Math.min(distance,dt*5.6);
+ const speed=dt>0?step/dt:0;
+ const target=T.MathUtils.smoothstep(speed,.06,2.8);
+ gait.weight+=(target-gait.weight)*(1-Math.exp(-dt*(target>gait.weight?19:14)));
+ if(gait.weight<.004&&target===0)gait.weight=0;
+ gait.phase=(gait.phase+Math.min(step*3.85,dt*15))%(2*Math.PI);
+ // Lower the hips at heel strike, when both feet are away from centre.
+ gait.rise=-.066*(gait.weight*Math.sin(gait.phase))**2;
+ return gait;
 }
 
 export function supporter(index){
@@ -76,7 +91,14 @@ export function supporter(index){
  backMesh.rotation.y=Math.PI;
  body.torso.add(backMesh);
 
- let printKey, currentTeam, fabricKey, texture, privateTexture;
+ let printKey, currentTeam, fabricKey, texture, privateTexture,customFront;
+ function clearCustomFront(){
+  if(!customFront)return;
+  customFront.logo.removeEventListener('loaded',customFront.repaint);
+  customFront.map.dispose();
+  customFront=null;
+ }
+ crestMaterial.addEventListener('dispose',clearCustomFront);
  function setAppearance(value) {
   const data={...value,...avatarOptions(value)};
   body.body.visible=!mascots.select(data.style);
@@ -100,26 +122,41 @@ export function supporter(index){
   crestMesh.position.set(outfit==='jersey'?0:-.106,.024,.185);
   crestMesh.scale.setScalar(outfit==='jersey'?1:.56);
   backMesh.position.set(0,.016,-.184);
-  face.style(data,'#e6ae8d');
+  face.style({...data,jerseyColor:color},skinTones[data.tone]||skinTones.peach);
   const name=String(data.backName??'').trim().slice(0,8);
-  if(currentTeam!==kit.team){
-   currentTeam=kit.team;
-   if(!fronts.has(kit.team))fronts.set(kit.team,kitFront(kit,crest(kit.team)));
-   crestMaterial.map=fronts.get(kit.team);
+  const number=kit.sport==='basketball'?data.kitNumber:'';
+  const frontKey=kit.team+'|'+(number||'');
+  if(currentTeam!==frontKey){
+   currentTeam=frontKey;
+   clearCustomFront();
+   const logo=crest(kit.team);
+   if(number){
+    const custom={...kit,number},map=kitFront(custom,logo);
+    const repaint=()=>{
+     paintFront(map.image.getContext('2d'),custom,logo);
+     map.needsUpdate=true;
+    };
+    logo.addEventListener('loaded',repaint);
+    customFront={logo,map,repaint};
+    crestMaterial.map=map;
+   }else{
+    if(!fronts.has(kit.team))fronts.set(kit.team,kitFront(kit,logo));
+    crestMaterial.map=fronts.get(kit.team);
+   }
    crestMaterial.needsUpdate=true;
   }
-  const nextPrint=kit.team+'|'+name;
+  const nextPrint=kit.team+'|'+name+'|'+(data.kitNumber||'');
   if(printKey!==nextPrint) {
    printKey=nextPrint;
    backMaterial.map?.dispose();
-   backMaterial.map=kitBack(kit,name);
+   backMaterial.map=kitBack(kit,name,data.kitNumber);
    backMaterial.needsUpdate=true;
-   backMesh.visible=Boolean(name)||kit.sport!=='esports';
+   backMesh.visible=Boolean(name||data.kitNumber)||kit.sport!=='esports';
   }
  }
  function animate(now, preview=false) {
   const remaining=((group.userData.until??0)-now)/1000;
-  if(group.userData.action==='smoke'&&remaining<=0){
+  if(remaining<=0&&!['sit','stand','idle'].includes(group.userData.action)){
    group.userData.action='idle';
    group.userData.onExhale=undefined;
   }
@@ -133,8 +170,8 @@ export function supporter(index){
   if(action==='sit')stand=1-edge;
   if(group.userData.onFloor || (preview&&action!=='sit'))stand=1;
   group.userData.standing=stand;
-  body.pose(action,strength,elapsed,stand);
-  mascots.pose(action,strength,elapsed,stand);
+  body.pose(action,strength,elapsed,stand,group.userData.gait);
+  mascots.pose(action,strength,elapsed,stand,group.userData.gait);
   face.head.rotation.x=action==='nooo'?.24*strength:0;
   face.head.rotation.z=action==='walk'?Math.sin(elapsed*10)*.055*strength:0;
   if(body.body.visible&&(preview||action==='smoke'||smoking))face.express(action,strength,elapsed);
@@ -148,19 +185,17 @@ export function supporter(index){
   }
   if(preview){
    face.head.rotation.y=action==='dance'?Math.sin(elapsed*7)*.29*strength:0;
+  }
+  if(preview||props||action==='gas'){
    if(!props)props=makePreviewProps(group);
    props(action,strength,elapsed,anchors);
   }
  }
- // In avatar coordinates so a mascot and a human can share a mug and sip pose.
- group.userData.holdDrink=(cup,lift)=>{
-  const {shoulder,hand,grip,mouth}=mascots.anchors()??humanAnchors;
-  const lip=group.worldToLocal(mouth.getWorldPosition(new T.Vector3()));
-  const tilt=-.93*lift;
-  const base=lip.clone().add(new T.Vector3(0,-.26,.096).applyAxisAngle(new T.Vector3(1,0,0),tilt));
-  base.lerp(new T.Vector3(.27,.69,.42),1-lift);
-  const palm=base.clone().add(new T.Vector3(.11,.14,0).applyAxisAngle(new T.Vector3(1,0,0),tilt));
-  const axis=shoulder.parent.worldToLocal(group.localToWorld(palm)).sub(shoulder.position);
+ // A shared two-bone arm solve for handheld props and nearby partners.
+ function reach(target,blend) {
+  const {shoulder,hand,grip}=mascots.anchors()??humanAnchors;
+  const upper=shoulder.quaternion.clone(),lowerPose=hand.quaternion.clone();
+  const axis=shoulder.parent.worldToLocal(target.clone()).sub(shoulder.position);
   const a=hand.position.length(),b=Math.abs(grip);
   const length=T.MathUtils.clamp(axis.length(),Math.abs(a-b)+.001,a+b-.001);
   axis.normalize();
@@ -172,9 +207,30 @@ export function supporter(index){
   shoulder.quaternion.setFromUnitVectors(down,bend.clone().normalize());
   const lower=axis.multiplyScalar(length).sub(bend).applyQuaternion(shoulder.quaternion.clone().invert()).divide(shoulder.scale);
   hand.quaternion.setFromUnitVectors(down,lower.normalize());
+  if(blend<1){
+   shoulder.quaternion.slerp(upper,1-blend);
+   hand.quaternion.slerp(lowerPose,1-blend);
+  }
+ }
+ group.userData.reach=reach;
+ // In avatar coordinates so a mascot and a human can share a mug and sip pose.
+ group.userData.holdDrink=(cup,lift,contact,clink=0)=>{
+  const {mouth}=mascots.anchors()??humanAnchors;
+  const lip=group.worldToLocal(mouth.getWorldPosition(new T.Vector3()));
+  const tilt=-.93*lift;
+  const base=lip.clone().add(new T.Vector3(0,-.26,.096).applyAxisAngle(new T.Vector3(1,0,0),tilt));
+  base.lerp(new T.Vector3(.27,.69,.42),1-lift);
+  if(clink)base.lerp(group.worldToLocal(contact.clone()),clink);
+  const palm=base.clone().add(new T.Vector3(.11,.14,0).applyAxisAngle(new T.Vector3(1,0,0),tilt));
+  reach(group.localToWorld(palm),1);
   cup.position.copy(group.localToWorld(base));
   cup.rotation.set(tilt,group.rotation.y,0,'YXZ');
   cup.scale.setScalar(group.scale.x);
+ };
+ group.userData.headPoint=out=>(mascots.head()||face.head).getWorldPosition(out);
+ group.userData.handPoint=out=>{
+  const {hand,grip}=mascots.anchors()??humanAnchors;
+  return hand.localToWorld(out.set(0,grip,0));
  };
  group.userData.setAppearance=setAppearance;
  group.userData.fightPose=(extension,heavy,slip,hit,wind)=>{
@@ -279,9 +335,10 @@ export function initJerseyPreview(element){
   }
   const action=model.userData.action;
   const smoking=action==='smoke';
-  const closeup=faceView&&!smoking&&action!=='gas';
-  const center=closeup?1.36:smoking?1.02:equippedCharm?.99:.86;
-  const viewHeight=closeup?.67:equippedCharm?2.25:smoking?2.06:1.96;
+  const sign=action==='upset';
+  const closeup=faceView&&!smoking&&action!=='gas'&&!sign;
+  const center=sign?1.15:closeup?1.36:smoking?1.02:equippedCharm?.99:.86;
+  const viewHeight=sign?1.22:closeup?.67:equippedCharm?2.25:smoking?2.06:1.96;
   camera.position.set(0,center+elevation*4,4);
   camera.lookAt(0,center,0);
   camera.top=viewHeight/2;
@@ -289,7 +346,7 @@ export function initJerseyPreview(element){
   camera.right=camera.top*w/h;
   camera.left=-camera.right;
   camera.updateProjectionMatrix();
-  model.rotation.y=action==='gas'?-.95:smoking?-.86:angle;
+  model.rotation.y=sign?0:action==='gas'?-.95:smoking?-.86:angle;
   model.userData.animate(now,true);
   renderer.render(scene,camera);
  }

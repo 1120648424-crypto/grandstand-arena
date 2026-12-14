@@ -1,13 +1,8 @@
+import {faceDetails} from './avatar-details.js';
 import * as T from './vendor/three.js';
 import {ellipsoid, fabric, piping, pivot} from './avatar-body.js';
-import {smokeCue} from './avatar-options.mjs';
+import {animalColors,smokeCue} from './avatar-options.mjs';
 
-const animalColors={
- sheep:['#f4eee2','#f4c9c5','#b66e78'],
- wolf:['#768494','#c0c6ce','#283244'],
- bear:['#a56842','#e0ad78','#422b2a'],
- sleepy:['#fff0d4','#efbfac','#ab6269']
-};
 const hairTuft=new T.CapsuleGeometry(.4,1.2,5,12);
 const pointedEar=new T.ConeGeometry(1,2,18);
 const horn=new T.TorusGeometry(1,.31,10,25,Math.PI*1.42);
@@ -102,6 +97,7 @@ export function makeHead(parent, skin) {
  const hatFabric=fabric('#233c56'), hatEdge=fabric('#6a9bbb');
  const cap=ellipsoid(hat,hatFabric,0,.012,-.005,.211,.1,.184);
  const brim=ellipsoid(hat,hatEdge,0,-.025,.117,.166,.019,.142);
+ const details=faceDetails(head);
  let shapeKey='';
  function style(data, skinColor) {
   const animal=animalColors[data.style], sleepy=data.style==='sleepy';
@@ -149,8 +145,9 @@ export function makeHead(parent, skin) {
    ear.scale.setScalar(animal?1.75:1);
    ear.rotation.z=side*(data.style==='bear'?.25:.55);
   }
+  details(data,width,spacing,depth,height,jaw,animal);
   cheeks.forEach((cheek,i)=>{
-   cheek.visible=!animal;
+   cheek.visible=!animal&&(!data.paint||data.paint==='none');
    cheek.position.x=(i?1:-1)*width*.65;
    cheek.position.z=depth*.747;
   });

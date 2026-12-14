@@ -2,7 +2,7 @@ import {seatsForRoom} from './venue-layout.mjs';
 
 // Audio is sent only to other opt-in listeners in the current room.
 export function spatialVoice(send,notice){
-  let stream,ctx,self,people=[],roster,attempt=0;
+  let stream,ctx,self,people=[],roster,attempt=0,pending=false;
   const peers=new Map();
   function drop(id){
     const peer=peers.get(id);
@@ -14,7 +14,7 @@ export function spatialVoice(send,notice){
     peer.node?.disconnect();peer.panner?.disconnect();
   }
   function stop(){
-    attempt++;
+    attempt++;pending=false;
     stream?.getTracks().forEach(track=>track.stop());
     stream=null;
     for(const id of peers.keys())drop(id);
@@ -22,6 +22,8 @@ export function spatialVoice(send,notice){
   }
   async function toggle(){
     if(stream){stop();await send({kind:'mic',on:false});return;}
+    if(pending)return;
+    pending=true;
     const token=++attempt;
     try{
       if(!navigator.mediaDevices||!window.RTCPeerConnection)throw Error();
@@ -31,10 +33,10 @@ export function spatialVoice(send,notice){
       if(token!==attempt){audio.getTracks().forEach(t=>t.stop());return;}
       stream=audio;
       stream.getAudioTracks()[0].onended=()=>{if(stream===audio)void toggle();};
-      if(!await send({kind:'mic',on:true}))stop();
+      if(!await send({kind:'mic',on:true})&&token===attempt)stop();
     }catch{
       if(token===attempt){stop();notice('请在 localhost 或 HTTPS 下允许麦克风访问。');}
-    }
+    }finally{if(token===attempt)pending=false;}
   }
   function position(id){
     const p=roster.players.find(p=>p.id===id);

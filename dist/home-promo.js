@@ -131,7 +131,7 @@ export function initHomePromo(home, root) {
     clearTimeout(timer);
     revision++;
     player.replaceChildren();source.hidden=true;
-    const visible=!home.hidden&&!picker.open&&!document.hidden&&inView&&
+    const visible=!home.hasAttribute('data-mini')&&!home.hidden&&!picker.open&&!document.hidden&&inView&&
       !document.querySelector('aside.over-home:not([hidden]),#fixturePreview[open]');
     const clip=clips[index];
     if(visible&&loaded!==index){
@@ -173,7 +173,7 @@ export function initHomePromo(home, root) {
   reducedMotion.addEventListener('change',event=>{paused=event.matches;sync()});
   const visibilityObserver=new MutationObserver(sync);
   visibilityObserver.observe(document.getElementById('fixturePreview'),{attributes:true,attributeFilter:['open']});
-  visibilityObserver.observe(home,{attributes:true,attributeFilter:['hidden']});
+  visibilityObserver.observe(home,{attributes:true,attributeFilter:['hidden','data-mini']});
   for(const id of ['teamPanel','statsPanel'])visibilityObserver.observe(document.getElementById(id),{attributes:true,attributeFilter:['hidden','class']});
   new IntersectionObserver(entries=>{inView=entries[0].isIntersecting;sync()},{threshold:.05}).observe(root);
   select(0);

@@ -10,6 +10,8 @@ import {
   isAtSeatApproach,
   isWalkable,
   movePlayer,
+  walkAisle,
+  isSeatWithinReach,
   routeToSeat,
   roomForCapacity,
   rowFloorStart,
@@ -249,6 +251,30 @@ test('former hoop location is open while door and chair shells retain clearance'
     for(const s of room.seats){
       assert.equal(isWalkable(s.x,s.z+chair.back+.2,room.seats),false);
       assert.equal(isWalkable(s.approachX,s.approachZ,room.seats),true);
+    }
+  }
+});
+
+
+test('manual turns slide past chair corners without crossing seats or exceeding walking speed',()=>{
+  for(const capacity of [6,16]){
+    const room=roomForCapacity(capacity),seats=room.seats;
+    for(const sign of [-1,1]){
+      const seat=seats.find(s=>s.row===3&&s.x*sign>0&&Math.abs(s.x)>=(capacity===6?1:2));
+      for(const step of [.033,.066,.14]){
+        let x=sign*(room.sideAisleEdge+.6),z=seat.approachZ-.28;
+        for(let i=0;i<80&&Math.abs(x-seat.x)>.2;i++){
+          const pos=walkAisle(x,z,-sign*step,0,seats,'football');
+          assert.ok(isWalkable(pos.x,pos.z,seats));
+          assert.ok(Math.hypot(pos.x-x,pos.z-z)<=step+1e-8);
+          x=pos.x;z=pos.z;
+        }
+        assert.ok(isSeatWithinReach(x,z,seat,seats),seat.label);
+      }
+      let x=sign*(room.sideAisleEdge+.6),z=seat.z;
+      for(let i=0;i<35;i++)({x,z}=walkAisle(x,z,-sign*.08,0,seats,'basketball'));
+      assert.equal(z,seat.z);
+      assert.ok(Math.abs(x-seat.x)>chair.halfWidth);
     }
   }
 });

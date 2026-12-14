@@ -5,7 +5,7 @@ export function initMiniGameUI({action,arena,seatPending}){
  const buttons=[...document.querySelectorAll('[data-game-command]')];
  const meter=el('shotMeter'),cue=el('matchCue'),aimSpot=el('aimSpot');
  const text=(node,value)=>{if(node.textContent!==value)node.textContent=value;};
- let venue,backToPlaza,joining=false;
+ let venue,returnTarget,joining=false;
  let room,active=false,revision=0,offset=0,frame=0,charge,aim=0,targetId;
  let message='',messageUntil=0,busy=false,observed=0,sound,submitted=false;
  const arrows=new Set();
@@ -58,7 +58,7 @@ export function initMiniGameUI({action,arena,seatPending}){
   el('gameAdjust').hidden=active;
   el('energyBar').hidden=!p;
   el('cycleTarget').hidden=!p||opponents().length<2;
-  el('gameReturn').textContent=backToPlaza?'返回探索':p?'退出八角笼':'返回看台';
+  el('gameReturn').textContent=typeof returnTarget==='function'?'返回探索':p?'退出八角笼':'返回看台';
   el('gameMode').textContent=s?s.label+' · '+s.key.toUpperCase()+' 键':'八角笼 · 最多 4 人同场格斗';
   el('sportInstructions').textContent=hint()+'。也可以点一下开始蓄力，再点一下出手。';
   el('gameHudTitle').textContent=s?(room.theme==='football'?'点球挑战':'投篮挑战')+' · '+(score?.[room.theme]||0)+' 分'
@@ -188,7 +188,7 @@ export function initMiniGameUI({action,arena,seatPending}){
  function allowed(){
   if(room?.status!=='joined')return false;
   const state=arena?.state();
-  if(state?.seatedSeat&&!backToPlaza&&!active)return false;
+  if(state?.seatedSeat&&!returnTarget&&!active)return false;
   if(seatPending()||state?.destination||(state?.transitioning&&!state.cameraTransition)){feedback('请先停止自动入座。');return false;}
   return true;
  }
@@ -208,11 +208,11 @@ export function initMiniGameUI({action,arena,seatPending}){
   document.body.classList.remove('playing');
   el('matchOverlay').hidden=aimSpot.hidden=el('shotTarget').hidden=true;
   arena?.exitGame();
-  const back=backToPlaza;
-  backToPlaza=null;
+  const back=returnTarget;
+  returnTarget=null;
   if(back&&venue){
    selectActivity(venue.theme);
-   back();
+   if(typeof back==='function')back();
   }else render();
  }
  async function send(command,fields={}){
@@ -312,7 +312,7 @@ export function initMiniGameUI({action,arena,seatPending}){
   revision++;cancelAnimationFrame(frame);frame=0;
   joining=false;el('gameReturn').disabled=false;
   scorePending=false;visibleScores={};
-  venue=backToPlaza=room=undefined;message='';messageUntil=0;busy=submitted=false;observed=0;
+  venue=returnTarget=room=undefined;message='';messageUntil=0;busy=submitted=false;observed=0;
   leaveView();
   el('gameHud').hidden=el('playBall').hidden=true;
   text(el('gameStatus'),'');text(el('gameFeedback'),'');
@@ -327,8 +327,8 @@ export function initMiniGameUI({action,arena,seatPending}){
  return {
   open(kind,back){
    if(active||!arena||venue?.status!=='joined'||!venue.games?.[kind])return false;
-   backToPlaza=back;
-   if(!allowed()){backToPlaza=null;return false;}
+   returnTarget=back;
+   if(!allowed()){returnTarget=null;return false;}
    selectActivity(kind);
    focus();
    if(kind==='esports'&&!me()&&room.game.fighters.length<4)void send('join');
@@ -337,7 +337,7 @@ export function initMiniGameUI({action,arena,seatPending}){
   update(next){
    if(venue&&(venue.theme!==next.theme||venue.capacity!==next.capacity||venue.scope!==next.scope||venue.selfId!==next.selfId))clear();
    venue=next;
-   const kind=backToPlaza?room.theme:next.theme;
+   const kind=returnTarget?room.theme:next.theme;
    room={...next,theme:kind,game:next.games?.[kind]??next.game};sync();
   },
   receive(game){

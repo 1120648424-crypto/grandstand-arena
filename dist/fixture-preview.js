@@ -56,8 +56,9 @@ function scenario(match,key){
  }
  return {score,explanation};
 }
-export function preview(m){
+export function preview(m,watch){
  const dialog=el('fixturePreview'),form=el('fixtureForm'),del=el('fixtureDelete');
+ if(dialog.parentElement!==document.body)document.body.append(dialog);
  const a=el('predictionA'),b=el('predictionB');
  const key='arena.pick.v1.'+JSON.stringify([m.cat,m.event,m.left,m.right,m.id||m.ts||m.day,m.time]);
  const sim=scenario(m,key);
@@ -65,7 +66,7 @@ export function preview(m){
  const cancelled=/postponed|cancelled|canceled|abandoned/i.test(m.status||'');
  const closed=ended||cancelled;
  const status=cancelled?'赛程变更':ended?'已结束':m.score?'进行中':'赛事预览';
- text('fixtureMeta',[m.cat,status,m.example?'示例赛程':m.cls==='sports'?'TheSportsDB':'Liquipedia'].join('  ·  '));
+ text('fixtureMeta',[m.cat,status,m.example?'示例赛程':m.source||(m.cls==='sports'?'TheSportsDB':'Liquipedia')].join('  ·  '));
  text('fixtureTitle',m.event);
  text('fixtureA',m.left);text('fixtureB',m.right);
  text('fixtureVS',m.score?m.score.join(' ∶ '):'VS');
@@ -103,8 +104,26 @@ export function preview(m){
   catch{text('fixtureNote','删除失败，请检查本地存储设置。');}
  };
  el('fixtureClose').onclick=()=>dialog.close();
- el('fixtureEnter').hidden=closed;
+ const broadcast=!closed&&!m.example&&m.end>Date.now()&&m.broadcast;
+ const roomId=broadcast?.roomId, channel=broadcast?.channel;
+ const direct=!!watch&&/^\d{1,12}$/.test(roomId);
+ const tv=['cctv5','cctv5plus'].includes(channel);
+ const official=el('fixtureOfficial'),enter=el('fixtureWatch');
+ el('fixtureBroadcast').hidden=!(direct||tv);
+ enter.hidden=!direct;
+ enter.onclick=direct?()=>{dialog.close();watch('public');}:null;
+ el('fixtureHost').hidden=!watch||!(direct||tv);
+ el('fixtureHost').onclick=()=>{dialog.close();watch('host');};
+ official.removeAttribute('href');
+ if(direct||tv){
+  official.href=direct?'https://www.huya.com/'+roomId:'https://tv.cctv.com/live/'+channel+'/';
+  official.textContent=direct?'虎牙原站 ↗':'打开 '+m.platform+' 免费频道 ↗';
+  text('fixtureGuide',(Date.now()<m.ts?'尚未到播出时间，打开后会显示当前节目。':'')+
+    (direct?'虎牙公开赛事房 · '+roomId:'按央视节目单转播，网络版权以原站为准。'));
+ }
+ el('fixtureEnter').hidden=closed||direct||tv||el('home').hidden;
  el('fixtureEnter').onclick=()=>{
+  if(!el('statsPanel').hidden)el('statsPanel').hidden=true;
   dialog.close();document.querySelector('.home-tab[data-tab="public"]').click();
   const platform=({'虎牙':'huya','哔哩哔哩':'bili','斗鱼':'douyu'})[m.platform];
   if(platform)el('publicPlatform').value=platform;

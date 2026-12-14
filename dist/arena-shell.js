@@ -1,5 +1,6 @@
 // Single set of controls shared by the desktop bar and compact menus.
 const paths = {
+  mug:'M4 7v13h12V7M4 8h12M16 10h3q2 0 2 2v3q0 2-2 2h-3M8 11v6m4-6v6M4 7a2 2 0 0 1 0-4h2q2-3 5 0h3q3 0 2 4',
   compass:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M16.5 7.5l-2.8 6.2-6.2 2.8 2.8-6.2z',
   play:'M3 5h18v14H3z M10 9l5 3-5 3z',
   tune:'M4 7h9m4 0h3M4 17h3m4 0h9 M13 7a2 2 0 1 1 4 0 2 2 0 1 1-4 0M7 17a2 2 0 1 1 4 0 2 2 0 1 1-4 0',
@@ -52,18 +53,63 @@ export function initShell() {
     target.insertBefore(byId('danmuSettings'), small ? null : byId('mute'));
   });
   const extras = byId('extraReactions');
-  const buttons = [...extras.parentElement.querySelectorAll('[data-type]')];
-  function organizeActions() {
-    const compact = matchMedia('(max-width: 780px)').matches;
-    const phone = matchMedia('(max-width: 520px)').matches;
-    for (const button of buttons) {
-      const visible = !compact || button.dataset.type === 'smoke' || (!phone && button.dataset.type === 'cheer');
-      const anchor = visible ? extras : reactions.querySelector('[data-type=betel]');
-      anchor.before(button);
+  const defaults=[...document.querySelectorAll('[data-type]')];
+  const shortcuts=new Set(defaults.filter(b=>b.closest('.actions')));
+  const storage='arena.reactions.order';
+  let order=defaults.slice();
+  try{
+    const keys=JSON.parse(localStorage.getItem(storage));
+    if(Array.isArray(keys)){
+      if(!keys.includes('upset'))keys.splice(1,0,'upset');
+      order=[...new Set([...keys.map(k=>defaults.find(b=>b.dataset.type===k)).filter(Boolean),...defaults])];
     }
+  }catch{}
+  const title=b=>b.hasAttribute('data-drink')?'喝酒 · 1 积分':b.title||b.textContent;
+  function organizeActions(){
+    const count=matchMedia('(max-width:780px)').matches?2:matchMedia('(min-width:900px)').matches?shortcuts.size:6;
+    order.forEach((b,i)=>{
+      if(!b.dataset.symbol)b.dataset.symbol=b.textContent;
+      if(!shortcuts.has(b)){
+        if(!b.title)b.title=b.dataset.symbol;
+        b.textContent=i<count?b.title.replace(/^✊ /,'').slice(0,2):b.dataset.symbol;
+        b.classList.add('text-action');
+      }
+      (i<count?extras:byId('actionsEnd')).before(b);
+    });
   }
+  const panel=byId('orderPanel');
+  function renderOrder(){
+    const list=byId('orderList');
+    list.replaceChildren();
+    order.forEach((b,i)=>{
+      const row=document.createElement('div');
+      row.className='social-row';
+      const label=document.createElement('span');
+      label.textContent=title(b);
+      row.append(label);
+      for(const d of [-1,1]){
+        const move=document.createElement('button');
+        move.textContent=d<0?'↑':'↓';
+        move.setAttribute('aria-label',(d<0?'上移':'下移')+title(b));
+        move.disabled=!order[i+d];
+        move.onclick=()=>{
+          [order[i],order[i+d]]=[order[i+d],order[i]];
+          try{localStorage.setItem(storage,JSON.stringify(order.map(x=>x.dataset.type)));}catch{}
+          organizeActions();renderOrder();
+        };
+        row.append(move);
+      }
+      list.append(row);
+    });
+  }
+  byId('sortActions').onclick=()=>{renderOrder();panel.showPopover();};
+  byId('orderReset').onclick=()=>{
+    order=defaults.slice();try{localStorage.removeItem(storage);}catch{}
+    organizeActions();renderOrder();
+  };
+  byId('orderDone').onclick=()=>panel.hidePopover();
   responsive('(max-width: 780px)', organizeActions);
-  responsive('(max-width: 520px)', organizeActions);
+  responsive('(min-width: 900px)', organizeActions);
   for (const pop of [menu, reactions]) {
     pop.addEventListener('click', e => {
       const button = e.target.closest('button');

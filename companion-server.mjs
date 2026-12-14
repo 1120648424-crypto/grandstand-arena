@@ -1,4 +1,4 @@
-import {vault, configure, cloudReply} from './deepseek.mjs';
+import {vault, configure, cloudReply, publicSettings} from './deepseek.mjs';
 import {spawn} from 'node:child_process';
 import {existsSync} from 'node:fs';
 import {createInterface} from 'node:readline';
@@ -19,7 +19,7 @@ function stop(child) {
 
 function start() {
   const env={...process.env};
-  delete env.DEEPSEEK_API_KEY;
+  for(const name of ['DEEPSEEK','OPENAI','DASHSCOPE','GEMINI','GOOGLE'])delete env[name+'_API_KEY'];
   const child = spawn(python, ['-u', path('companion.py')], {
     env: {...env, HF_HUB_OFFLINE:'1', TOKENIZERS_PARALLELISM:'false'},
     stdio:['pipe','pipe','inherit']
@@ -46,12 +46,12 @@ export async function handleCompanion(req, res) {
       (req.headers.origin && req.headers.origin !== 'http://' + req.headers.host)) return respond(403);
   if(req.method==='GET'){
     const saved=await vault.read().catch(()=>null);
-    return respond(200,{available:available(),saved:!!saved,cloud:!!saved?.cloud});
+    return respond(200,{available:available(),...publicSettings(saved)});
   }
 
   if (req.method !== 'POST') return respond(405);
   if (req.headers['content-type']?.split(';')[0] !== 'application/json') return respond(415);
-  let payload;
+  let payload,requested;
   try {
     const chunks = [];
     let bytes = 0;
@@ -62,6 +62,7 @@ export async function handleCompanion(req, res) {
     }
     const body=JSON.parse(Buffer.concat(chunks).toString());
     if(body.action)return configure(res,body,respond);
+    requested=body.provider??'deepseek';
     const {context,messages,schedule=[],useCloud}=body;
     if(!Array.isArray(schedule)||schedule.length>6)return respond(400);
     if (typeof context !== 'string' || !Array.isArray(messages) || !messages.length ||
@@ -74,10 +75,10 @@ export async function handleCompanion(req, res) {
   let fallback;
   const stored=payload.useCloud?await vault.read().catch(()=>null):null;
   if(res.destroyed)return;
-  if(stored?.cloud){
-    const result=await cloudReply(stored.key,payload,res);
+  if(stored?.cloud&&requested===(stored.provider||'deepseek')){
+    const result=await cloudReply(stored.key,payload,res,requested);
     if(res.destroyed)return;
-    if(result.reply||result.provider==='deepseek')return respond(200,result);
+    if(result.provider===requested)return respond(200,result);
     fallback=result.fallback;
   }else if(payload.useCloud)fallback='请重新连接';
   if(payload.intent==='pick')return respond(200,{provider:'schedule',fallback});

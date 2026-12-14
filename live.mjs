@@ -7,7 +7,13 @@ export function unpack(event,sport){
   const contest=event.competitions[0], [a,b]=contest.competitors;
   const {clock,period,type,displayClock}=event.status;
   const basketball=sport==='basketball';
-  const seconds=basketball?(period||1)*720-Number(clock):Number(clock);
+  // Elapsed seconds. ESPN football clock already reports seconds (90' = 5400).
+  // NBA counts down each 12-minute quarter, then 5 minutes per overtime.
+  const periods=Math.max(1,Number(period)||1);
+  const length=periods<=4?720:300;
+  const endSeconds=Math.min(periods,4)*720+Math.max(periods-4,0)*300;
+  const remaining=type.completed?0:Math.max(0,Math.min(length,Number(clock)||0));
+  const seconds=basketball?endSeconds-remaining:Number(clock);
   const phase=type.completed?'end':type.state==='in'?'live':'pre';
   const stat=(c,name)=>c.statistics?.find(s=>s.name===name)?.displayValue;
   const stats=[];
@@ -21,18 +27,22 @@ export function unpack(event,sport){
     clock:phase==='pre'?'未开始':phase==='end'?'已结束':(basketball?'第'+period+'节 ':'')+displayClock,
     halftime:type.name==='STATUS_HALFTIME',source:'ESPN'};
 }
-async function read(sport){
-  let rec=cache.get(sport);
+async function read(sport,date='',ttl=20000){
+  const key=sport+date;
+  let rec=cache.get(key);
   if(rec?.pending)return rec.pending;
-  if(rec&&Date.now()-rec.checked<20000)return rec;
+  if(rec&&Date.now()-rec.checked<ttl)return rec;
   rec??={items:[]};
-  cache.set(sport,rec);
+  cache.set(key,rec);
   rec.pending=(async()=>{
     try{
-      const res=await fetch('https://site.api.espn.com/apis/site/v2/sports/'+feeds[sport][0]+'/scoreboard',{signal:AbortSignal.timeout(6500)});
+      const range=date?'?dates='+date:'';
+      const res=await fetch('https://site.api.espn.com/apis/site/v2/sports/'+feeds[sport][0]+'/scoreboard'+range,{signal:AbortSignal.timeout(6500)});
       if(!res.ok)throw Error();
       const json=await res.json();
-      rec.items=json.events.slice(0,24).map(e=>unpack(e,sport));
+      rec.items=json.events.filter(e=>e.competitions?.[0]?.competitors?.length===2&&
+        !/CANCEL|POSTPON|SUSPEND|DELAY|ABANDON/.test(e.status?.type?.name||''))
+        .slice(0,40).map(e=>unpack(e,sport));
       rec.updated=Date.now();
       rec.stale=false;
     }catch{rec.stale=true;}
@@ -42,10 +52,26 @@ async function read(sport){
   })();
   return rec.pending;
 }
-export async function liveBoard(){
-  const records=await Promise.all(Object.keys(feeds).map(read));
-  return {games:records.flatMap(r=>r.items.map(m=>({...m,updated:r.updated,stale:r.stale}))),
-    unavailable:Object.values(feeds).filter((_,i)=>records[i].stale).map(t=>t[1])};
+export async function liveBoard(week=false){
+  const today=Date.now();
+  const day=n=>new Date(today+n*86400000).toISOString().slice(0,10).replaceAll('-','');
+  const dates=week?[-1,0,1,2,3,4,5,6]:[0];
+  if(week)for(const [key,record] of cache){
+    if(!record.pending&&today-record.checked>86400000)cache.delete(key);
+  }
+  const unavailable=[],partial=[];
+  const boards=await Promise.all(Object.keys(feeds).map(async sport=>{
+    const records=await Promise.all(dates.map(n=>week?read(sport,day(n),n<=1?60000:900000):read(sport)));
+    if(records.every(r=>r.stale))unavailable.push(feeds[sport][1]);
+    else if(records.some(r=>r.stale))partial.push(feeds[sport][1]);
+    const unique=new Map();
+    for(const r of records)for(const m of r.items){
+      if(!unique.has(m.id)||r.updated>unique.get(m.id).updated)
+       unique.set(m.id,{...m,updated:r.updated,stale:r.stale});
+    }
+    return [...unique.values()];
+  }));
+  return {games:boards.flat(),unavailable,partial};
 }
 export async function liveGame(id,previous){
   if(/^dota-\d+$/.test(id)){

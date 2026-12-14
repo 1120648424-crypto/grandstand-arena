@@ -364,3 +364,58 @@ body.playing #gameHud #gamesToggle { min-height:28px; height:28px; margin-right:
 }
 .reaction-effect--smoke .reaction-effect__symbol { font-size:17px }
 .reaction-effect--smoke .reaction-effect__label { font-size:13px }
+
+#homeSchedule .sched-free{color:#69e1b3;font-weight:650}
+#fixtureBroadcast{display:flex;align-items:center;gap:10px 16px;flex-wrap:wrap;background:#162935;border:1px solid #29534f;padding:12px;border-radius:13px;margin:12px 0}
+#fixtureBroadcast a{font-weight:650;font-size:14px;color:#78ecc6}
+#fixtureBroadcast small{flex-basis:100%;color:#b6c7d7;line-height:1.5}
+#castNow[hidden]{display:none!important}
+#castFeedback a{color:#8cf0ce;white-space:nowrap;font-weight:650}
+#fixturePreview #fixtureWatch{background:var(--accent);color:#140f0b;font-weight:700}
+
+/* The fixture and the player have separate click targets. */
+#homeSchedule .sched-entry{min-width:0;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;background:#111823;padding-right:14px}
+#homeSchedule .sched-entry .sched-card{grid-template-columns:68px minmax(0,1fr);width:100%;padding-right:12px;height:100%;gap:4px 12px}
+#homeSchedule .sched-entry .sched-card::after{display:none}
+#homeSchedule .sched-entry .sched-top{grid-row:1/4}
+#homeSchedule .sched-entry :is(.sched-event,.sched-date){grid-column:2}
+#homeSchedule .sched-entry .sched-event{display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+#homeSchedule .sched-play{padding:9px 10px;font:650 12px system-ui;color:#83ecd0;background:#16312f;border:1px solid #27534c;border-radius:9px;white-space:nowrap}
+#homeSchedule .sched-play:hover,#homeSchedule .sched-play[aria-expanded=true]{background:#24524a;color:white}
+#homeSchedule .sched-entry:has([aria-expanded=true]){box-shadow:inset 3px 0 var(--mint)}
+.schedule-layout:has(#schedulePlayer:not([hidden])){display:grid;grid-template-columns:minmax(0,1fr);gap:14px;align-items:start}
+#schedulePlayer{width:min(100%,560px);margin:0 auto;padding:14px;min-width:0;box-sizing:border-box;border:1px solid #304259;background:#101923;border-radius:16px}
+#miniTitle{display:block;overflow-wrap:anywhere;margin-bottom:10px;font-size:15px}
+#schedulePlayer .mini-screen{width:100%;aspect-ratio:16/9;border-radius:10px;background:#05080d;overflow:hidden}
+#schedulePlayer :is(video,iframe){display:block;border:0;width:100%;height:100%;object-fit:contain}
+.mini-head,.mini-tools{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.mini-head{padding:0 0 8px}
+.mini-tools{padding:6px 0 0}
+#schedulePlayer :is(button,select,a){font:600 12px system-ui;padding:7px;color:#dae3ef;background:transparent;border:0;white-space:nowrap}
+#schedulePlayer select{background:#1f2d40;border-radius:8px;color:var(--mint);margin-right:auto;max-width:60%}
+#schedulePlayer select:disabled{opacity:1}
+#schedulePlayer [data-mini=close]{font-size:22px;line-height:1;padding:3px 8px}
+#schedulePlayer a{margin-right:auto;padding-left:0;text-decoration:none;color:var(--mint)}
+#schedulePlayer small{display:block;color:#aab8cd;font-size:12px;line-height:1.55}
+#schedulePlayer [hidden],#schedulePlayer[hidden]{display:none}
+@media(max-width:540px){
+ #homeSchedule .sched-entry{padding-right:9px}
+ #homeSchedule .sched-entry .sched-card{grid-template-columns:48px minmax(0,1fr);gap:5px 8px;padding:13px 7px 13px 10px}
+ #homeSchedule .sched-entry .sched-match{font-size:13px;gap:5px}
+ #homeSchedule .sched-entry .sched-time{font-size:14px}
+ #homeSchedule .sched-entry .sched-date{font-size:10px}
+ #homeSchedule .sched-play{padding:9px 6px;font-size:11px}
+ #schedulePlayer{padding:10px}
+ #schedulePlayer :is(button,a){padding-inline:4px}
+}
+@media(min-width:941px){
+ .schedule-layout:has(#schedulePlayer:not([hidden])){grid-template-columns:minmax(0,1fr) minmax(0,1.05fr)}
+ #home[data-mini] #homeSchedule{grid-template-columns:minmax(0,1fr)}
+}
+.arena-footer .actions [data-type=upset],#reactionMenu [data-type=upset]{display:block;font-size:12px;font-weight:800;line-height:1.16;color:#ffca8c;border:1px solid #795234;background:#32241f;padding:3px}
+#companionPanel #acConnect :is(input,select){width:100%;box-sizing:border-box;min-width:0}
+
+@media(max-width:360px){
+ .arena-footer #autoSeat{padding-inline:4px}
+ .arena-footer .actions button,#playerTools button,#openSeatMap{width:30px}
+}

@@ -11,7 +11,7 @@ def test_lobby_and_venue_layout_at_breakpoints():
         browser = playwright.chromium.launch(channel=os.getenv("PLAYWRIGHT_CHANNEL") or None)
         page = browser.new_page(reduced_motion="reduce")
         page.goto(URL, wait_until="domcontentloaded")
-        widths = (320, 375, 520, 521, 650, 651, 760, 761, 780, 785, 980, 1121, 1360)
+        widths = (320, 375, 520, 521, 650, 651, 760, 761, 780, 785, 899, 900, 960, 980, 1121, 1360)
         for width in widths:
             page.set_viewport_size({"width": width, "height": 750})
             assert page.locator("#home").evaluate("el => el.scrollWidth <= el.clientWidth"), width
@@ -24,6 +24,9 @@ def test_lobby_and_venue_layout_at_breakpoints():
             page.set_viewport_size({"width": width, "height": 750})
             # Allow media query change events and their layout updates to run.
             page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+            expect(page.locator('.actions [data-type=upset]')).to_be_visible()
+            if width>=900:
+                expect(page.locator('.actions [data-type=flare]')).to_be_visible()
             for selector in (".arena-header", ".arena-footer"):
                 failures = page.locator(selector).evaluate("""bar => {
                   const problems = [];

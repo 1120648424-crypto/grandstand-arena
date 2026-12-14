@@ -130,6 +130,12 @@ export function initVenueControls({arena, getAppearance, receive, clearRoomActiv
       arena?.setVenue(next.theme, next.capacity);
     }
     room = next;
+    const hosted=room.hostId!==undefined;
+    themeSelect.disabled=roomSelect.disabled=hosted&&(room.hostId!==room.selfId||room.players.length>1);
+    if(hosted&&(themeSelect.value!==room.theme||Number(roomSelect.value)!==room.capacity)){
+      themeSelect.value=room.theme;roomSelect.value=String(room.capacity);
+      onSelection?.({theme:room.theme,capacity:room.capacity});
+    }
     if(room.source&&JSON.stringify(room.source)!==sourceKey){sourceKey=JSON.stringify(room.source);onSource?.(room.source);}
     if (room.status === 'local') openLocalChannel();
     if (room.status === 'joined' && room.selfId) joinedId = room.selfId;
@@ -279,11 +285,13 @@ export function initVenueControls({arena, getAppearance, receive, clearRoomActiv
     walkTools.hidden = !entered || Boolean(seatedSeat || destination || transitioning);
 
     if (room?.status === 'joined' && entered && !seatedSeat && !transitioning) {
-      const position = [x, z, yaw].map(value => value.toFixed(3)).join(',');
+      // Orbiting the third-person camera should not spin the remote avatar.
+      const heading=view.bodyYaw??yaw;
+      const position = [x, z, heading].map(value => value.toFixed(3)).join(',');
       if (position !== lastPosition) {
         lastPosition = position;
         hub.locate({x,z,yaw});
-        void client.action('move', {x, z, yaw});
+        void client.action('move', {x, z, yaw:heading});
       }
     }
   }
@@ -372,6 +380,14 @@ export function initVenueControls({arena, getAppearance, receive, clearRoomActiv
       themeSelect.value=selection.theme;
       roomSelect.value=String(selection.capacity);
       entry={scope:selection.mode==='public'?`public:${selection.platform}:${selection.roomId}`:`private:${selection.room}`,...(selection.platform?{platform:selection.platform,roomId:selection.roomId}:{})};
+      if(selection.mode==='host'){
+        const key='arena.host.'+selection.room;
+        const fresh=Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');
+        try{
+          entry.hostKey=sessionStorage.getItem(key)||fresh;
+          sessionStorage.setItem(key,entry.hostKey);
+        }catch{entry.hostKey=fresh;}
+      }
       joinSelectedRoom();
     },
     appearanceChanged() {

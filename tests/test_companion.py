@@ -76,6 +76,15 @@ def test_chat_context_and_match_reset(page):
 
 @pytest.mark.skipif(not os.getenv('ARENA_MODEL_TEST'), reason='requires local MLX model')
 def test_local_ai(page):
+    # Keep this test local even if a browser is configured for a cloud provider.
+    def local_only(route):
+        if route.request.method=='POST':
+            route.continue_(post_data={**route.request.post_data_json,'useCloud':False})
+        else:
+            route.fulfill(json=dict(available=True,cloud=False,saved=False))
+    page.route('**/arena-companion',local_only)
+    page.reload(wait_until='domcontentloaded')
+    expect(page.locator('#presence')).to_contain_text(' / 6 人')
     page.click('#companionToggle')
     send(page,'阿森纳 vs 切尔西')
     send(page,'我支持切尔西')
@@ -128,6 +137,7 @@ def test_unavailable_fallback(page):
 
 def test_home_schedule_and_ask(page):
     page.route('**/liquipedia.net/**',lambda route:route.abort())
+    page.route('**/arena-broadcasts',lambda r:r.fulfill(json={'games':[]}))
     page.route('**/www.thesportsdb.com/**',lambda route:route.fulfill(json={'events':[
         {'strSport':'Basketball','strLeague':'东区联赛','strTime':'18:30:00','strHomeTeam':'星河队','strAwayTeam':'野狼队'},
         {'strSport':'Tennis','strLeague':'网球公开赛','strTime':'20:00:00','strHomeTeam':'小林','strAwayTeam':'小张'}
@@ -202,6 +212,7 @@ def test_cloud_controls_and_local_fallback(page):
 
 def test_suggested_match_is_from_home(page):
     page.route('**/liquipedia.net/**',lambda route:route.abort())
+    page.route('**/arena-broadcasts',lambda r:r.fulfill(json={'games':[]}))
     page.route('**/www.thesportsdb.com/**',lambda route:route.abort())
     def model(route):
         if route.request.method=='GET':
@@ -222,3 +233,74 @@ def test_suggested_match_is_from_home(page):
     page.locator('.ac-inline-picks button').first.click()
     expect(page.locator('#acLeft')).to_have_value('G2')
     expect(page.locator('#acFormat')).to_have_value('bo3')
+
+
+def test_provider_switch_clears_draft_and_chat_context(page):
+    requests=[]
+    def reply(route):
+        if route.request.method=='GET':
+            return route.fulfill(json=dict(provider='deepseek',savedProviders=[],cloud=False))
+        data=route.request.post_data_json
+        requests.append(data)
+        if data.get('action'):
+            return route.fulfill(json=dict(provider=data['provider'],savedProviders=['gemini','openai'],cloud=True))
+        route.fulfill(json=dict(provider=data['provider'],reply='一起看'+data['provider']))
+    page.route('**/arena-companion',reply)
+    page.click('#companionToggle')
+    page.click('[data-page=api]')
+    expect(page.locator('#acProvider option')).to_have_count(4)
+    page.fill('#acKey','sk-placeholder')
+    page.select_option('#acProvider','gemini')
+    expect(page.locator('#acKey')).to_have_value('')
+    page.fill('#acKey','AIza-placeholder-123')
+    page.click('#acConnect button')
+    expect(page.locator('#acStatus')).to_contain_text('Gemini')
+    page.click('[data-page=chat]')
+    send(page,'嗨，今天心情怎么样？')
+    expect(page.locator('#companionPanel')).to_contain_text('一起看gemini')
+    page.click('[data-page=api]')
+    page.select_option('#acProvider','openai')
+    page.click('#acDisconnect')
+    expect(page.locator('#acStatus')).to_contain_text('OpenAI')
+    page.click('[data-page=chat]')
+    send(page,'你觉得气氛怎么样？')
+    expect(page.locator('#companionPanel')).to_contain_text('一起看openai')
+    assert len(requests[-1]['messages'])==1
+    assert 'key' not in requests[-1]
+
+
+def test_late_settings_cannot_retarget_a_key_draft(page):
+    page.add_init_script("""{
+      const original=window.fetch;
+      window.fetch=(url,opts)=>{
+        if(url!=='/arena-companion')return original(url,opts);
+        if(!opts?.method)return new Promise(resolve=>{
+          window.loadSettings=()=>resolve(Response.json({
+            provider:'openai',savedProviders:['openai'],cloud:true
+          }));
+        });
+        const {provider}=JSON.parse(opts.body);
+        window.targetProvider=provider;
+        return new Promise(resolve=>{
+          window.finishVerification=()=>resolve(Response.json({provider,savedProviders:['openai',provider],cloud:true}));
+        });
+      };
+    }""")
+    page.reload(wait_until='domcontentloaded')
+    expect(page.locator('#presence')).to_contain_text(' / 6 人')
+    page.click('#companionToggle')
+    page.click('[data-page=api]')
+    page.select_option('#acProvider','qwen')
+    page.fill('#acKey','sk-local-placeholder')
+    page.evaluate('window.loadSettings()')
+    expect(page.locator('#acStatus')).to_contain_text('OpenAI')
+    expect(page.locator('#acProvider')).to_have_value('qwen')
+    expect(page.locator('#acKey')).to_have_value('sk-local-placeholder')
+    page.click('#acConnect button')
+    assert page.evaluate('window.targetProvider')=='qwen'
+    expect(page.locator('#acKey')).to_be_disabled()
+    expect(page.locator('#acProvider')).to_be_disabled()
+    page.evaluate('window.finishVerification()')
+    expect(page.locator('#acStatus')).to_contain_text('通义千问')
+    expect(page.locator('#acKey')).to_be_enabled()
+    expect(page.locator('#acKey')).to_have_value('')

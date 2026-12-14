@@ -202,6 +202,21 @@ export function movePlayer(x, z, dx, dz, seats = VENUE_SEATS, theme) {
   return { x: nextX, z: nextZ };
 }
 
+// Manual turns can miss a row opening by a few centimetres. Spend only the
+// blocked part of a sideways step sliding along the chair, never through it.
+// Routing and network interpolation still use the strict collision check.
+export function walkAisle(x,z,dx,dz,seats,theme) {
+  const point=movePlayer(x,z,dx,dz,seats,theme);
+  const remaining=Math.abs(dx)-Math.abs(point.x-x);
+  if(remaining<1e-6||Math.abs(dz)>.2*Math.abs(dx))return point;
+  const row=seats.find(seat=>Math.abs(point.z-seat.approachZ)<=.45 &&
+    Math.abs(point.x-seat.x)<1 && (seat.x-point.x)*dx>0);
+  if(!row)return point;
+  const offset=row.approachZ-point.z;
+  const slide=Math.sign(offset)*Math.min(Math.abs(offset),remaining);
+  return movePlayer(point.x,point.z,0,slide,seats,theme);
+}
+
 export function isAtSeatApproach(x, z, index, seats = VENUE_SEATS) {
   const seat = seats.find(position => position.index === normalizedIndex(index));
   if (!seat) return false;

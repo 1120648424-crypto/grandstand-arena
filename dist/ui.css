@@ -297,7 +297,7 @@
 .avatar-actions button,#previewTurn,#resetFace{font-size:13px;padding:6px 8px}
 #previewTurn{position:static}
 .avatar-controls{min-width:0}
-.avatar-tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:4px;border:1px solid #34435a;border-radius:10px;background:#0d1420;margin-bottom:14px}
+.avatar-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:4px;border:1px solid #34435a;border-radius:10px;background:#0d1420;margin-bottom:14px}
 .avatar-tabs button{background:transparent;border-color:transparent;font-size:14px;color:#bfccde}
 .avatar-tabs button[aria-pressed=true]{color:#171b24;background:#ffbd81;border-color:#ffbd81;font-weight:700}
 .avatar-tabs[hidden]{display:none}
@@ -422,3 +422,17 @@ button:disabled{cursor:default;opacity:.55}
 #roomCodeBar{position:fixed;top:72px;left:50%;transform:translateX(-50%);z-index:7;display:flex;align-items:center;gap:12px;padding:12px 18px;background:#20283a;color:white;border:1px solid #61718e;border-radius:10px;font-size:14px;width:max-content;max-width:96vw}
 .seat-cinema #roomCodeBar{display:none}
 @media(max-width:450px){#roomCodeBar{gap:6px;padding:8px;font-size:12px}#roomCodeBar button{padding:7px;white-space:nowrap}}
+
+#teamPanel:not([data-style=fan]) label:has(:is(#tone,#paint)){display:none}
+#looks{margin:8px 0 12px;padding:9px 10px;border:1px solid #34435a;border-radius:10px;background:#121c2b}
+#looks summary{font-size:14px;cursor:pointer;color:#ffbd81;font-weight:650}
+#looks :is(form,#lookPresets,#savedLooks>div){display:flex;gap:5px;margin-top:8px}
+#lookPresets{flex-wrap:wrap}
+#looks button,.avatar-tabs button{padding:7px 5px;min-width:0}
+#looks button{font-size:12px}
+#looks [style]::before{content:"";display:inline-block;width:8px;height:8px;background:var(--swatch);border-radius:50%;margin-right:4px}
+#lookPresets button,#looks input,#savedLooks button:first-child{flex:1;min-width:0}
+#savedLooks button:first-child{text-align:left;overflow:hidden;text-overflow:ellipsis}
+#lookStatus{color:#97dfce}
+.avatar-actions:not(.avatar-comedy){display:grid;grid-template-columns:1fr 1.6fr repeat(3,1fr);gap:4px;padding-inline:6px}
+.avatar-actions:not(.avatar-comedy) button{padding-inline:1px;font-size:12px;min-width:0}

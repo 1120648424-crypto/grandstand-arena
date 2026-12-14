@@ -2,6 +2,7 @@ import {VENUE_THEMES, DEFAULT_THEME} from './venue-themes.mjs';
 import {ROOM_CAPACITIES} from './venue-layout.mjs';
 
 const platformHosts = {
+  cctv: 'tv.cctv.com',
   huya: 'www.huya.com',
   bili: 'live.bilibili.com',
   douyin: 'live.douyin.com',
@@ -25,10 +26,12 @@ export function normalizeLiveRoom(platform, value) {
       const url = new URL(roomId);
       if (url.protocol !== 'https:' || url.username || url.password || url.port || url.hostname !== platformHosts[platform]) return null;
       const parts = url.pathname.split('/').filter(Boolean);
+      if(platform==='cctv'&&parts[0]==='live')parts.shift();
       if (parts.length !== 1) return null;
       roomId = parts[0];
     } catch { return null; }
   }
+  if(platform==='cctv')return ['cctv5','cctv5plus'].includes(roomId)?roomId:null;
   return /^[\w-]{1,64}$/.test(roomId) ? roomId : null;
 }
 

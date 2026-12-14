@@ -1,3 +1,6 @@
+import {refreshments} from './refreshments.js';
+import {spectatorUI} from './spectator-ui.js';
+import {roomSharing} from './room-sharing.js';
 import {goods,slots} from './fan-gear.mjs';
 import {hasFixedAppearance} from './avatar-options.mjs';
 import {cinemaCat} from './orange-cat.js';
@@ -28,7 +31,7 @@ function load(){
 const date=t=>new Date(t).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
 const title=m=>m.left+'  '+m.a+' : '+m.b+'  '+m.right;
 const team=(m,s)=>s==='red'?m?.left||'红方':s==='blue'?m?.right||'蓝方':'平局';
-export function initFanHub({arena,companion,controls,crowd,join,equip}){
+export function initFanHub({arena,companion,controls,crowd,media,join,equip,stopSmoke}){
  const data=load(),panel=el('fanPanel'),toggle=el('fanToggle');
  let room,people=[],online=[],match,board={},tab='match',map,feed,toastTimer,record,recognition,signalAudio,nearIndex=0;
  let followFrom=null,roundTick,loading=false,lastDuel=0;
@@ -65,6 +68,25 @@ export function initFanHub({arena,companion,controls,crowd,join,equip}){
    return result===204;
  }
  const voice=spatialVoice(send,notify);
+ const bar=refreshments({data,save,controls,arena,room:()=>room,stopSmoke});
+ const spectators=spectatorUI({arena,controls,send,notify,effects,bar});
+ window.addEventListener('storage',event=>{
+   if(event.key!==storage||!event.newValue)return;
+   const saved=load();
+   if(saved.token!==data.token)return;
+   Object.assign(data,{points:saved.points,cups:saved.cups,smokes:saved.smokes});
+   bar.update();
+ });
+ const share=roomSharing(media,send,notify);
+ function voiceStatus(){
+  const active=!!me()?.mic;
+  el('roomMic').lastChild.textContent=active?'关闭语音':'开启语音';
+  el('roomMic').setAttribute('aria-pressed',String(active));
+  el('roomMenu').classList.toggle('mic-on',active);
+  el('roomMenu').title=active?'更多功能 · 麦克风已开启':'更多功能';
+ }
+ click('roomMic',()=>voice.toggle());
+ click('roomPredict',()=>companion.predict());
  function profile(){return send({kind:'profile',token:data.token,pals:Object.keys(data.pals),name:data.name});}
  function visit(page){
    tab=page;
@@ -87,6 +109,7 @@ export function initFanHub({arena,companion,controls,crowd,join,equip}){
        filter='charm';visit('me');
        el('fShop').querySelector('[data-item="'+id+'"] .try-gear').click();
      },(kind,n)=>{
+       if(kind==='drink')return bar.single(true);
        if(kind==='dress')el('teamToggle').click();
        else if(kind==='trophy'){
          const title=['铜杯','银杯','冠军金杯','银杯','铜杯'][n-1];
@@ -116,8 +139,8 @@ export function initFanHub({arena,companion,controls,crowd,join,equip}){
    el('fBack').hidden=i===null;
    el('fVisit').hidden=el('fDestinations').hidden=i!==null;
    text('fPlace',i===null?'球迷广场':locations[i]);
-   const hints=['点通道入场，点更衣柜换装','点椅子坐下，点杯子喝一口 · E 入座 / 起身，R 举杯',
-     '点头饰试穿，点球衣换装','点奖杯查看收藏','点沙发坐下，点茶几上的杯子喝一口',
+   const hints=['点通道入场，点更衣柜换装','点椅子坐下，每杯 1 积分 · E 入座 / 起身，R 举杯',
+     '点头饰试穿，点球衣换装','点奖杯查看收藏','点沙发坐下，茶几酒水每杯 1 积分',
      '点篮球或篮筐开始投篮 · E 开始','点足球或球门开始点球 · E 开始','点椅子入座，点电脑加入八角笼','点阿橙拍合影'];
    el('f-explore').querySelector('p').textContent=i===null?'点击展位进入 · 点地面或用 WASD、方向键走动':hints[i];
    el('fanScroll').scrollTop=0;
@@ -174,13 +197,14 @@ export function initFanHub({arena,companion,controls,crowd,join,equip}){
  function group(type){
    const action=type==='sing'?'clap':type==='hug'?'hug':type==='cup'?'toast':type==='high'?'high':'cheer';
    const id=room.selfId;
-   people.forEach((p,i)=>setTimeout(()=>{if(id===room?.selfId)arena?.react(action,p.id,false);},type==='wave'?i*95:0));
+   people.forEach((p,i)=>setTimeout(()=>{if(id===room?.selfId)arena?.react(action,p.id,p.id===id);},type==='wave'?i*95:0));
    crowd.react(type==='sing'?'clap':'cheer');
  }
  function updateRoom(next){
    if(room&&(room.scope!==next.scope||room.capacity!==next.capacity||room.theme!==next.theme||next.status==='connecting'))leave();
    const changed=next.selfId&&next.selfId!==room?.selfId;
    room=next;
+   share.room(next);
    toggle.hidden=false;
    if(changed){
      el('fSport').value=next.theme;
@@ -199,20 +223,30 @@ export function initFanHub({arena,companion,controls,crowd,join,equip}){
  }
  function leave(){
    clearTimeout(gazeTimer);focusCat(false);
-   voice.stop();recognition?.abort();window.speechSynthesis?.cancel();
+   bar.clear();share.clear();spectators.clear();voice.stop();recognition?.abort();window.speechSynthesis?.cancel();
    if(map)station(null);lastDuel=0;room=match=record=null;el('fStation').replaceChildren();el('fFinal').replaceChildren();el('fMvp').value=el('fPredName').value='';people=[];online=[];board={};followFrom=null;
    clearInterval(roundTick);clearTimeout(toastTimer);
    panel.hidden=toggle.hidden=el('fanScore').hidden=el('fanToast').hidden=true;
    el('fanLights').replaceChildren();el('fRequests').replaceChildren();delete toggle.dataset.ping;
    map?.visible(false);tab='match';
-   companion.unlink();
+   voiceStatus();companion.unlink();
  }
  function receive(msg){
+   if(msg.type==='playback'){share.playback(msg);return;}
+   if(['gesture','cage','cageResult'].includes(msg.type)){spectators.receive(msg);return;}
+   if(msg.type==='screenSignal'){share.signal(msg);return;}
    if(msg.type==='signal'){voice.signal(msg);return;}
    if(msg.type==='online'){online=msg.ids;renderPeople();return;}
    if(msg.type==='board'){
      const old=match;
      board=msg;people=msg.people;match=msg.match;
+     for(const player of room.players){
+       const p=people.find(p=>p.id===player.id);
+       if(p)player.name=p.name;
+     }
+     voiceStatus();
+     spectators.update(room.selfId,people);
+     share.sync(msg.share,room.selfId,people,msg.cast);
      voice.sync(room,people);
      if(match&&(!old||old.session!==match.session)){
        record={session:match.session,started:Date.now(),botHits:0,botTotal:0,botPick:'red',botWinner:'',highlight:'',final:false};
@@ -282,7 +316,7 @@ export function initFanHub({arena,companion,controls,crowd,join,equip}){
      const ticket=recap(m,me(),people,record);
      if(!data.tickets.some(t=>t.session===m.session)){
        data.tickets.unshift(ticket);data.tickets.length=Math.min(data.tickets.length,60);
-       data.points+=ticket.earned;save();
+       data.points+=ticket.earned;save();bar.update();
      }
      effects('round',m.result?m.result==='red':m.a>=m.b);
      comment('全场结束！'+title(m)+'。'+ticket.review+' 纪念票已保存。','cheer');
@@ -386,7 +420,7 @@ export function initFanHub({arena,companion,controls,crowd,join,equip}){
    }
    el('fMvpPick').hidden=['ESPN','OpenDota'].includes(m.source)||!!p.guesses.mvp;
    text('fMyPicks',Object.entries(p.guesses).map(([k,v])=>labels[k]+' · '+(k==='mvp'?v:team(m,v))).join(' / '));
-   text('fBot','阿橙猜'+labels.next+'是'+team(m,record.botPick)+(record.botWinner?'，赛果猜'+team(m,record.botWinner):'')+'。积分仅可兑换装扮。');
+   text('fBot','阿橙猜'+labels.next+'是'+team(m,record.botPick)+(record.botWinner?'，赛果猜'+team(m,record.botWinner):'')+'。积分可兑换装扮和酒水。');
    const list=el('fRanking');list.replaceChildren();
    const scores=people.map(n=>[n.name,n.points,n.hits,n.total]);
    scores.push(['阿橙',record.botHits*10,record.botHits,record.botTotal]);
@@ -447,7 +481,16 @@ export function initFanHub({arena,companion,controls,crowd,join,equip}){
  });
  new MutationObserver(()=>{if(el('companionPanel').hidden)recognition?.abort();}).observe(el('companionPanel'),{attributes:true,attributeFilter:['hidden']});
 
- click('fRename',()=>{data.name=value('fName');save();void profile();});
+ el('nickname').value=data.name||'';
+ function rename(name){
+   data.name=name.slice(0,12);
+   el('nickname').value=el('fName').value=data.name;
+   save();
+   if(room)void profile();
+   notify(data.name?'昵称已更新为 '+data.name:'已恢复默认昵称');
+ }
+ el('nicknameForm').onsubmit=e=>{e.preventDefault();rename(value('nickname'));};
+ click('fRename',()=>rename(value('fName')));
  click('fMic',()=>voice.toggle());
  click('fLink',async()=>{
    try{await navigator.clipboard.writeText(location.href);notify('已复制本房间链接。');}
@@ -457,15 +500,10 @@ export function initFanHub({arena,companion,controls,crowd,join,equip}){
    data.pals[from.uid]=from.name;save();void profile();
    notify('已和 '+from.name+' 成为好友。');
  }
- function gesture(name,person){
-   const effect={击掌:'high',拥抱:'hug',碰杯:'cup'}[name];
-   effects(effect);arena?.react(({high:'high',hug:'hug',cup:'toast'})[effect],person.id,false);
-   notify('和 '+person.name+' '+name+'！');
- }
  function social(msg){
    const {type,from}=msg;
    if(type==='accept'){addFriend(from);return;}
-   if(type==='gesture'){gesture(msg.value,from);return;}
+
    const message={friend:'请求添加你为好友',sit:'邀请你坐到旁边',invite:'邀请你一起看比赛',appointment:'邀请你一起预约比赛'}[type];
    if(!message)return;
    const accept=async()=>{
@@ -495,7 +533,8 @@ export function initFanHub({arena,companion,controls,crowd,join,equip}){
        if(!arena.state().seatedSeat){notify('先入座，再邀请好友。');return;}
        if(await send({kind:'sit',target:p.id}))notify('已发送邻座邀请。');
      }));
-     for(const value of ['击掌','拥抱','碰杯'])actions.push(button(value,async()=>{if(await send({kind:'gesture',target:p.id,value}))gesture(value,p);}));
+     for(const value of ['击掌','拥抱','碰杯','八角笼'])actions.push(button(value==='碰杯'?'碰杯 · 2 积分':value,()=>spectators.act(p,value)));
+     actions.push(button('扔东西',()=>spectators.choose(p.id)));
      card(area,p.name,(who?.seatId||'过道')+(p.mic?' · 语音中':''),...actions);
    }
    if(!area.children.length)area.append(line('p','还没有其他观众，复制链接邀请好友同看。'));
@@ -549,7 +588,7 @@ export function initFanHub({arena,companion,controls,crowd,join,equip}){
        }
        if(!owned){
          if(data.points<cost){notify('积分不足，完赛和猜中比赛都可以获得积分。');return;}
-         data.gear.push(id);data.points-=cost;
+         data.gear.push(id);data.points-=cost;bar.update();
        }
        if(action)data[slot]=active?'':id;
        else equip(slot,active?'':id);
@@ -596,7 +635,12 @@ export function initFanHub({arena,companion,controls,crowd,join,equip}){
      if(/我看过|上次看了/.test(t))return data.tickets.length?'最近一起看了 '+data.tickets.slice(0,3).map(t=>t.title).join('、'):'一起看完第一场，我会留一张纪念票。';
    }
  });
- return {room:updateRoom,leave,receive,side,move({id,position}){
+ function pauseInteractions(){
+   spectators.pause();
+   clearTimeout(toastTimer);el('fanToast').hidden=true;
+   el('fanLights').replaceChildren();
+ }
+ return {bar,room:updateRoom,leave,receive,side,choose:spectators.choose,pauseInteractions,move({id,position}){
    const p=room?.players.find(p=>p.id===id);if(p)p.position=position;voice.locate();
  },locate(pos){const p=room?.players.find(p=>p.id===room.selfId);if(p)p.position=pos;voice.locate();}};
 }

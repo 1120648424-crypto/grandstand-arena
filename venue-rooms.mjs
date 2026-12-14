@@ -1,3 +1,5 @@
+import {teams} from './dist/team-kits.mjs';
+import {normalizeLiveRoom} from './dist/room-entry.mjs';
 import {wornGear} from './dist/fan-gear.mjs';
 import {createFanHub,fanReaction} from './fan-room.mjs';
 import {advanceFight,nextFightEvent,createMiniGame,gameSnapshot,applyMiniGame,removeFighter} from './dist/minigame-rules.mjs';
@@ -6,7 +8,7 @@ import {randomUUID} from 'node:crypto';
 import {isAtSeatApproach, isWalkable, ROOM_CAPACITIES, seatsForRoom} from './dist/venue-layout.mjs';
 import {DEFAULT_THEME, VENUE_THEMES} from './dist/venue-themes.mjs';
 
-const reactionTypes = new Set(['cheer', 'oooh', 'clap', 'nooo', 'flare', 'smoke', 'betel', 'sit', 'stand', 'walk', 'raise', 'throw', 'dance']);
+import {reactionTypes} from './dist/reaction-types.mjs';
 
 function sendEvent(response, event, data) {
   response.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
@@ -32,7 +34,7 @@ function appearanceFrom(params) {
     hat:['none','cap','beanie','bucket'].includes(params.get('hat'))?params.get('hat'):'none',
     backName:(params.get('backName')||'').slice(0,8),
     faction: params.get('faction') === 't' ? 't' : 'ct',
-    team: /^[a-z\d .-]{1,40}$/i.test(team || '') ? team : '自由配色',
+    team: Object.hasOwn(teams,team) || /^[a-z\d .-]{1,40}$/i.test(team || '') ? team : '自由配色',
     jersey: /^#[\da-f]{6}$/i.test(jersey || '') ? jersey : '#ff8038',
   };
 }
@@ -68,11 +70,11 @@ function publishSeats(room) {
   if(!players.length)return;
   const games=Object.fromEntries(Object.keys(VENUE_THEMES).map(kind=>[kind,snapshot(room,kind)]));
   for (const {response, player} of room.members.values()) {
-    sendEvent(response, 'room', {theme: room.theme, capacity: room.capacity, scope:room.scope, source:room.source, games, game:games[room.theme], selfId: player.id, players});
+    sendEvent(response, 'room', {theme: room.theme, capacity: room.capacity, scope:room.scope, hostId:room.hostId, source:room.source, games, game:games[room.theme], selfId: player.id, players});
   }
 }
 
-function join(room, session, response,hub) {
+function join(room, session, response,hub,host,onEmpty) {
   openStream(response);
   const existing = room.members.get(session);
   if (!existing && room.members.size === room.capacity) {
@@ -89,6 +91,12 @@ function join(room, session, response,hub) {
     player: {id: randomUUID(), name: `观众 ${number}`, seatId: null, seated: false, appearance: null, position: null},
     lastReaction: 0,
   };
+  if(host){
+    room.hostKey=host.key;
+    room.hostId=member.player.id;
+    room.source=host.source;
+    room.share=null;room.cast=null;
+  }
   member.response = response;
   room.members.set(session, member);
   if (existing) existing.closeStream();
@@ -99,7 +107,11 @@ function join(room, session, response,hub) {
     clearInterval(heartbeat);
     if (room.members.get(session)?.response !== response) return;
     room.members.delete(session);
+    if(room.hostId===member.player.id){
+      room.hostId=null;room.source=null;room.cast=null;
+    }
     hub.leave(room,member);
+    if(!room.members.size)onEmpty();
     for(const game of Object.values(room.activities||{})){
       removeFighter(game,member.player.id);
       delete game.scores[member.player.id];
@@ -151,13 +163,18 @@ function applyAction(room, member, params) {
       const z = Number.parseFloat(params.get('z'));
       const yaw = Number.parseFloat(params.get('yaw'));
       if (!isWalkable(x, z, room.seats, room.theme) || !Number.isFinite(yaw)) return 400;
+      const seq=Number(params.get('seq'));
+      if(Number.isSafeInteger(seq)&&seq>0){
+        if(seq<=(member.moveSeq||0))return 204;
+        member.moveSeq=seq;
+      }
       player.position = {x, z, yaw};
       broadcast(room, 'move', {id: player.id, position: player.position});
       return 204;
     }
     case 'chat': {
       const message = (params.get('message') || '').trim().slice(0, 120);
-      if (message) broadcast(room, 'chat', {id: player.id, name: player.name, message, voice: params.get('voice') === '1' ? '1' : '0'});
+      if (message) broadcast(room, 'chat', {id: player.id, name: member.fan?.name||player.name, message, voice: params.get('voice') === '1' ? '1' : '0'});
       return 204;
     }
     case 'game': {
@@ -192,9 +209,7 @@ function applyAction(room, member, params) {
 
 export function createVenueRoomHandler() {
   const hub=createFanHub();
-  const rooms = new Map(Object.keys(VENUE_THEMES).flatMap(theme => ROOM_CAPACITIES.map(capacity => [
-    `${theme}:${capacity}`, {theme, capacity, seats: seatsForRoom(capacity), members: new Map()},
-  ])));
+  const rooms = new Map(), hosted=new Map();
   return function handleVenueRoom(request, response, url) {
     if (!url.pathname.startsWith('/arena-room/')) return false;
 
@@ -205,15 +220,23 @@ export function createVenueRoomHandler() {
     const valid=Object.hasOwn(VENUE_THEMES,theme)&&ROOM_CAPACITIES.includes(capacity)&&/^[\w:.-]{1,100}$/.test(scope);
     const key=`${scope}:${theme}:${capacity}`;
     let room=rooms.get(key);
-    if(valid&&!room&&url.pathname==='/arena-room/events'&&request.method==='GET'){
-      room={theme,capacity,scope,seats:seatsForRoom(capacity),members:new Map()};rooms.set(key,room);
-    }
-    if(!valid)room=undefined;
-    const platform=searchParams.get('platform'),roomId=searchParams.get('roomId');
-    if(room&&!room.source&&['huya','bili','douyin','douyu'].includes(platform)&&/^[\w-]{1,64}$/.test(roomId||''))room.source={platform,roomId};
     const session = searchParams.get('session');
     const origin = request.headers.origin;
     const sameOrigin = !origin || ['http://', 'https://'].some(scheme => origin === scheme + request.headers.host);
+    const joining=valid&&sameOrigin&&/^[a-f\d]{32}$/.test(session||'')&&url.pathname==='/arena-room/events'&&request.method==='GET';
+    const platform=searchParams.get('platform'),roomId=searchParams.get('roomId');
+    const hostKey=searchParams.get('hostKey');
+    const requestHost=joining&&/^private:[A-Z0-9]{4,16}$/.test(scope)&&/^[a-f0-9]{32}$/.test(hostKey||'')&&
+      roomId&&normalizeLiveRoom(platform,roomId)===roomId;
+    // An invitation code resolves to the host's hall, including non-default capacity/theme.
+    if(joining&&hosted.has(scope)){
+      const active=hosted.get(scope);
+      if(!requestHost||active.hostKey!==hostKey||active.members.size>1)room=active;
+    }
+    if(joining&&!room){
+      room={theme,capacity,scope,seats:seatsForRoom(capacity),members:new Map()};rooms.set(key,room);
+    }
+    if(!valid)room=undefined;
     let status = 404;
 
     if (!sameOrigin) {
@@ -221,7 +244,14 @@ export function createVenueRoomHandler() {
     } else if (!room || !/^[a-f\d]{32}$/.test(session || '')) {
       status = 400;
     } else if (url.pathname === '/arena-room/events' && request.method === 'GET') {
-      join(room, session, response,hub);
+      const host=requestHost&&(!room.hostKey||room.hostKey===hostKey)&&
+        (!room.hostId||room.members.get(session)?.player.id===room.hostId)
+        ?{key:hostKey,source:{platform,roomId}}:null;
+      join(room,session,response,hub,host,()=>{
+        rooms.delete(`${room.scope}:${room.theme}:${room.capacity}`);
+        if(hosted.get(scope)===room)hosted.delete(scope);
+      });
+      if(host&&room.hostKey)hosted.set(scope,room);
       return true;
     } else if (url.pathname === '/arena-room/action' && request.method === 'POST') {
       const member = room.members.get(session);

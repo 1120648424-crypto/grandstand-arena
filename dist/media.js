@@ -5,16 +5,17 @@ const services={
  bili:['哔哩哔哩','https://live.bilibili.com/','23058'],
  douyin:['抖音直播','https://live.douyin.com/',''],
  douyu:['斗鱼直播','https://www.douyu.com/','9999'],
+ cctv:['央视体育','https://tv.cctv.com/live/','cctv5 或 cctv5plus'],
  twitch:['Twitch','https://www.twitch.tv/','eslcs'],
  youtube:['YouTube','https://www.youtube.com/watch?v=',''],
  video:['HLS / 视频直链','','']
 };
-const tabOnly=kind=>kind==='douyin'||kind==='douyu';
+const tabOnly=kind=>kind==='cctv'||kind==='douyin'||kind==='douyu';
 function parseSource(kind,raw){
  const value=raw.trim();
  if(!Object.hasOwn(services,kind)||!value)return null;
  let id=value;
- if(['huya','bili','douyu','douyin'].includes(kind))id=normalizeLiveRoom(kind,value);
+ if(['huya','bili','douyu','douyin','cctv'].includes(kind))id=normalizeLiveRoom(kind,value);
  else if(kind==='video'||!/^[-\w]+$/.test(value)){
   try{
    const u=new URL(value);
@@ -33,10 +34,11 @@ function parseSource(kind,raw){
  if(!id||kind==='youtube'&&!/^[-\w]{11}$/.test(id)||kind==='twitch'&&!/^\w{1,32}$/.test(id))return null;
  const [name,base]=services[kind];
  const title=kind==='video'?new URL(id).hostname:name+' · '+id;
- return {kind,id,title,url:base?base+encodeURIComponent(id):null};
+ return {kind,id,title,url:base?base+encodeURIComponent(id)+(kind==='cctv'?'/':''):null};
 }
 function embedURL({kind,id}){
  switch(kind){
+  case 'bvideo':return 'https://player.bilibili.com/player.html?bvid='+encodeURIComponent(id)+'&autoplay=1';
   case 'bili':return 'https://www.bilibili.com/blackboard/live/live-activity-player.html?cid='+encodeURIComponent(id);
   case 'huya':return 'https://liveshare.huya.com/iframe/'+id;
   case 'youtube':return 'https://www.youtube.com/embed/'+id+'?autoplay=1';
@@ -79,7 +81,20 @@ export function initMedia(screen,controls){
     <button type="button" id="mirror">选择直播标签页</button>
     <button type="button" id="copyArena" hidden>复制竞技场地址</button>
    </div>
-  </form>`;
+  </form>
+  <details id="shareBox">
+   <summary>房间共享 · 发链接一起看</summary>
+   <p id="shareNote">全房限一人共享。只发送链接，不录屏。</p>
+   <form id="linkForm">
+    <input id="sharedUrl" type="url" required autocomplete="off" maxlength="2048" aria-label="共享链接" placeholder="粘贴直播、电影或视频的 HTTPS 链接">
+    <button class="primary">共享到房间</button>
+   </form>
+   <div class="social-row">
+    <button id="followLink" hidden>加入观看</button>
+    <button id="stopLink" hidden>停止共享</button>
+    <a id="openShared" hidden target="_blank" rel="noopener noreferrer">打开原站 ↗</a>
+   </div>
+  </details>`;
  const el=id=>document.getElementById(id);
  const form=controls.querySelector('form'),select=el('streamPlatform'),input=el('streamId');
  const notice=el('sourceNotice'),official=el('official'),mirror=el('mirror'),stop=el('endMirror');
@@ -88,6 +103,27 @@ export function initMedia(screen,controls){
  const supported=!!navigator.mediaDevices?.getDisplayMedia&&document.permissionsPolicy?.allowsFeature('display-capture')!==false;
  const unsupported='此浏览器不支持投屏，可前往官方直播间观看，或复制看台地址到桌面浏览器。';
  for(const [key,[name]] of Object.entries(services))select.add(new Option(name,key));
+ let onVideo,onSourceChange,onCapture,publishSource;
+ let role='local';
+ function policy(next,publish){
+  publishSource=publish;
+  if(next===role)return;
+  role=next;
+  const guest=role==='guest',host=role==='host';
+  form.hidden=guest;
+  const castButton=el('castNow');
+  castButton.hidden=guest;
+  castButton.title=host?'选择标签页，将画面和所选音频发送给房内所有好友':'本机投屏 · 仅自己可见';
+  castButton.querySelector('span').textContent=host?'投屏给好友':'投屏';
+  castButton.setAttribute('aria-label',host?'投屏给好友':'投屏');
+  if(host&&current?.source&&tabOnly(current.source.kind))slate(current.source);
+  if(guest){
+   el('restoreRoom').hidden=true;
+   el('roomCodeBar')?.remove();
+   if(current?.source&&tabOnly(current.source.kind))slate(current.source,'等待房主投屏。');
+  }
+  fields(select.value,input.value);
+ }
  let current=null,pending=null,roomSource=null,captureAttempt=0,noticeTimer;
  const draft=()=>parseSource(select.value,input.value);
  function fields(kind,id=''){
@@ -96,9 +132,9 @@ export function initMedia(screen,controls){
   input.placeholder=sourceHint(kind);
   el('sourceLabel').textContent=kind==='video'?'HTTPS 视频地址':kind==='youtube'?'视频 ID 或链接':kind==='twitch'?'频道名或链接':'房间号或官方链接';
   el('connectSource').hidden=tabOnly(kind);
-  el('castHint').textContent=supported?'打开已登录的直播间，选中该标签页并勾选共享音频。仅自己可见。':unsupported;
+  el('castHint').textContent=supported?(role==='host'?'所选标签页或窗口会发给全房好友。勾选共享音频可同步声音。':'打开已登录的直播间，选中该标签页并勾选共享音频。仅自己可见。'):unsupported;
   mirror.hidden=!supported;el('copyArena').hidden=supported;
-  notice.textContent=tabOnly(kind)?'该平台需要在官方直播间播放后投屏。':'切换仅影响你的画面。';
+  notice.textContent=tabOnly(kind)?'该平台需要在官方直播间播放后投屏。':role==='host'?'切台会将播放链接发给全房好友，请勿填写私人或带密钥的地址。':'切换仅影响你的画面。';
   links();
  }
  function links(){
@@ -131,17 +167,22 @@ export function initMedia(screen,controls){
   notice.textContent=select.value==='video'?'请填写完整的 HTTPS 播放地址。':'请检查平台、房间号或完整链接。';
   input.focus();
  }
- function feedback(message){
+ function feedback(message,source){
   clearTimeout(noticeTimer);
   let bar=el('castFeedback');
   if(!bar){bar=document.createElement('div');bar.id='castFeedback';bar.setAttribute('role','status');document.body.append(bar);}
   const dismiss=document.createElement('button');dismiss.textContent='知道了';dismiss.onclick=()=>bar.remove();
   bar.replaceChildren(document.createTextNode(message),dismiss);
+  if(source?.url){
+   const link=document.createElement('a');
+   link.href=source.url;link.target='_blank';link.rel='noopener noreferrer';link.textContent='打开原站 ↗';
+   bar.insertBefore(link,dismiss);
+  }
   noticeTimer=setTimeout(()=>bar.remove(),6500);
  }
  function state(label,detail=label){
   const source=current?.source;
-  const title=source?.title||'选择直播源';
+  const title=current?.remote?'房主投屏':source?.title||'选择直播源';
   const link=el('watchOfficial');
   link.hidden=!source?.url;
   if(source?.url)link.href=source.url;else link.removeAttribute('href');
@@ -154,14 +195,17 @@ export function initMedia(screen,controls){
   stop.hidden=!cast;
   retryButton.hidden=el('watchRetry').hidden=!cast&&(!current?.source||tabOnly(current.source.kind));
   retryButton.textContent=cast?'重新投屏':'重载';
-  el('restoreRoom').hidden=!roomSource||(!cast&&current?.source?.kind===roomSource.kind&&current?.source.id===roomSource.id);
+  el('restoreRoom').hidden=role!=='local'||!roomSource||(!cast&&current?.source?.kind===roomSource.kind&&current?.source.id===roomSource.id);
  }
  function dispose(item){
   if(!item)return;
   item.events.abort();
   clearTimeout(item.timeout);clearTimeout(item.retryTimer);clearTimeout(item.stallTimer);
   item.hls?.destroy();
-  if(item.stream)for(const t of item.stream.getTracks())t.stop();
+  if(item.stream){
+   for(const t of item.stream.getTracks())t.stop();
+   if(item.published&&!current?.stream&&role==='host')onCapture?.(null);
+  }
   if(item.node.tagName==='VIDEO'){
    item.node.pause();item.node.srcObject=null;
    item.node.removeAttribute('src');item.node.load();
@@ -174,6 +218,7 @@ export function initMedia(screen,controls){
    clearTimeout(current.retryTimer);current.retryTimer=null;
   }
   const old=pending;pending=null;dispose(old);
+  if(old)onSourceChange?.();
  }
  function clear(){
   cancelPending();
@@ -230,6 +275,7 @@ export function initMedia(screen,controls){
   screen.replaceChildren(item.node);
   updateQuality(item);
   jump.hidden=true;
+  onSourceChange?.();
  }
  const button=(name,run)=>{
   const b=document.createElement('button');b.type='button';b.textContent=name;b.onclick=run;return b;
@@ -241,14 +287,16 @@ export function initMedia(screen,controls){
   tag.textContent='GRANDSTAND   /   LIVE';
   const tab=source&&tabOnly(source.kind);
   title.textContent=source?.title||'选择直播源';
+  if(tab&&role==='guest')message='等待房主投屏。';
+  if(tab&&role==='host'&&supported)message='打开官方直播间播放，再点「投屏给好友」选择该标签页。';
   info.textContent=message||(tab?(supported?'先打开直播间播放，再选择该标签页投屏。':unsupported):'连接官方播放器，或投屏正在播放的直播标签页。');
   if(tab){
    const link=document.createElement('a');link.href=source.url;link.target='_blank';link.rel='noopener noreferrer';
    link.textContent='打开官方直播间 ↗';actions.append(link);
   }else if(source)actions.append(button('重新连接',retry));
   else actions.append(button('选择直播源',()=>el('settings').click()));
-  if(supported)actions.append(button('投屏到看台',cast));
-  if(source&&!tab)actions.append(button('切换直播源',()=>el('settings').click()));
+  if(supported&&role!=='guest')actions.append(button(role==='host'?'投屏给好友':'投屏到看台',cast));
+  if(source&&!tab&&role!=='guest')actions.append(button('切换直播源',()=>el('settings').click()));
   card.append(tag,title,info,actions);
   show(session(source,card));state(loading?'正在连接':tab?'等待投屏':source?'连接失败':'未连接',info.textContent);
  }
@@ -283,7 +331,7 @@ export function initMedia(screen,controls){
   item.timeout=setTimeout(()=>{
    if(item!==current)return;
    state('等待响应','播放器响应较慢，可重载或切换到官方直播间投屏。');
-   feedback('播放器响应较慢，可在「直播源」重载或投屏。');
+   feedback(role==='guest'?'播放器响应较慢，可以请房主投屏。':'播放器响应较慢，可打开原站后投屏。',source);
   },12000);
  }
  function start(source){
@@ -293,6 +341,7 @@ export function initMedia(screen,controls){
   else framePlayer(source);
  }
  function retry(){
+  if(current?.remote)return;
   if(current?.stream){void cast();return;}
   if(current?.source)start(current.source);
  }
@@ -307,6 +356,11 @@ export function initMedia(screen,controls){
   const source=draft();
   if(!source){invalid();return;}
   if(tabOnly(source.kind)){official.click();return;}
+  if(role==='guest')return;
+  if(role==='host'){
+   void publishSource(source.url||source.id);
+   return;
+  }
   notice.textContent='切换仅影响你的画面。';
   start(source);
   if(source.kind!=='video')el('panel').hidden=true;
@@ -397,7 +451,7 @@ export function initMedia(screen,controls){
    clearTimeout(item.timeout);
    const message='信号不可用，请检查播放地址、网络或跨域设置。';
    if(pending===item&&switching){
-    pending=null;dispose(item);
+    pending=null;dispose(item);onSourceChange?.();
     notice.textContent='新信号不可用，已保留原画面。';
     if(el('panel').hidden)feedback(notice.textContent);
     return;
@@ -421,9 +475,15 @@ export function initMedia(screen,controls){
    }
    show(item);watchVideo(item,isHls?failed:null);
    if(!retries&&select.value==='video'&&input.value.trim()===source.id)el('panel').hidden=true;
-   notice.textContent='切换仅影响你的画面。';
+   if(role==='guest')return;
+  if(role==='host'){
+   void publishSource(source.url||source.id);
+   return;
+  }
+  notice.textContent='切换仅影响你的画面。';
    state('正在起播');
    void play(item);
+   if(source.shareKey)onVideo?.(source.shareKey,video,item.events.signal);
   });
   item.timeout=setTimeout(failed,15000);
   try{
@@ -453,6 +513,8 @@ export function initMedia(screen,controls){
  }
  stop.onclick=endCast;
  async function cast(){
+  if(role==='guest'){feedback('好友房由房主投屏。');return;}
+  const publish=role==='host';
   el('castFeedback')?.remove();
   if(!supported){feedback(unsupported);return;}
   if(pending&&current?.node.matches('.media-slate'))slate(current.source,'连接已取消，可重新连接。');
@@ -463,18 +525,19 @@ export function initMedia(screen,controls){
     video:{displaySurface:'browser'},audio:true,selfBrowserSurface:'exclude',monitorTypeSurfaces:'exclude'
    });
    const track=stream.getVideoTracks()[0];
-   if(token!==captureAttempt||!['browser','window'].includes(track?.getSettings().displaySurface)){
+   if(token!==captureAttempt||publish!==(role==='host')||role==='guest'||!['browser','window'].includes(track?.getSettings().displaySurface)){
     stream.getTracks().forEach(t=>t.stop());
     if(token===captureAttempt)feedback('请选择直播标签页或单独的直播窗口。');
     return;
    }
-   const video=newVideo(),item=session({kind:'cast',title:'本机投屏'},video);
+   const video=newVideo(),item=session({kind:'cast',title:publish?'房主投屏 · 全房可见':'本机投屏'},video);
    item.previous=current?.stream?current.previous:current?.source;
    item.stream=stream;
    item.detail=stream.getAudioTracks().length?'已共享标签页音频。':'未共享音频，请保留原直播间声音或重新投屏。';
    listen(item,track,'ended',()=>{if(current===item)endCast();});
    video.srcObject=stream;
    show(item);watchVideo(item);
+   if(publish){item.published=true;onCapture?.(stream);}
    el('panel').hidden=true;
    state('正在投屏',item.detail);
    if(!stream.getAudioTracks().length)feedback(item.detail);
@@ -486,11 +549,65 @@ export function initMedia(screen,controls){
   }
  }
  mirror.onclick=cast;
+ function remote(stream,message){
+  const previous=current?.remote?current.previous:current?.source;
+  cancelPending();
+  const node=stream?newVideo():document.createElement('div');
+  const item=session(null,node);
+  item.remote=true;item.previous=previous;
+  if(stream){
+   node.srcObject=stream;
+   node.setAttribute('aria-label','房主投屏');
+   show(item);watchVideo(item);void play(item);
+  }else{
+   node.className='media-slate';node.textContent=message;show(item);
+  }
+  state(stream?'房主投屏':message);
+ }
+ function endRemote(){
+  if(!current?.remote)return;
+  const previous=current.previous;
+  clear();
+  if(previous)start(previous);else slate();
+ }
  function reset(){
   roomSource=null;fields('huya');slate();
  }
  reset();
- return {cast,retry,feedback,stop:reset,openRoom(kind,id){
+ return {cast,retry,feedback,stop:reset,policy,remote,endRemote,endCast,
+  onCapture(fn){onCapture=fn;},
+  waiting(){clear();slate(null,'房主已离开，等待房主重新连接。');},
+  resumeRoom(){if(roomSource)start(roomSource);},
+  onSharedVideo(fn){onVideo=fn;},
+  onSourceChange(fn){onSourceChange=fn;},
+  following(key){
+   // A local cast temporarily covers the previous player. Keep track of it
+   // until the cast ends or the room owner stops sharing.
+   return pending?.source?.shareKey===key||current?.source?.shareKey===key||current?.previous?.shareKey===key;
+  },
+  watchShared(source,key){
+   const active=current?.stream?current.previous:current?.source;
+   const returnSource=active?.shareKey?active.returnSource:active;
+   if(role!=='local'&&source.kind==='video')clear();
+   start({...source,shareKey:key,returnSource,title:source.host+' · 房间共享',url:source.href});
+  },
+  endShared(key){
+   if(pending?.source?.shareKey===key)cancelPending();
+   if(current?.previous?.shareKey===key)current.previous=current.previous.returnSource||roomSource;
+   if(current?.source?.shareKey!==key)return;
+   const back=current.source.returnSource||roomSource;
+   clear();
+   if(back)start(back);else slate();
+  },
+  syncPlayback(key,playback){
+   if(current?.source?.shareKey!==key)return;
+   const video=current.node;
+   if(video.tagName!=='VIDEO'||!Number.isFinite(video.duration))return;
+   const target=playback.time+(playback.paused?0:Math.max(0,(Date.now()-playback.at)/1000));
+   if(Math.abs(video.currentTime-target)>.4)video.currentTime=Math.min(video.duration,target);
+   if(playback.paused)video.pause();else if(video.paused)void play(current);
+  },
+  openRoom(kind,id){
   const source=parseSource(kind,String(id));
   if(!source)return;
   roomSource=source;fields(kind,id);start(source);

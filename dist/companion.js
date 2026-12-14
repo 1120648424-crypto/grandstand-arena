@@ -1,3 +1,4 @@
+import {knownProvider} from './model-providers.mjs';
 import {angle,describe,formatOf,picks,scheduleQuery,renderPicks} from './match-picks.mjs';
 import {initProvider} from './companion-provider.js';
 import {formats, percentages, validScore, parseUpdate, watchPoint, groundedReply} from './forecast.mjs';
@@ -90,7 +91,7 @@ export function initCompanion(){
       const favorite=state.fav?state[state.fav]:'未指定';
       const res=await fetch('/arena-companion',{method:'POST',signal:controller.signal,
         headers:{'Content-Type':'application/json'},body:JSON.stringify({
-          useCloud:true,intent:'pick',context:'支持的队伍：'+favorite,
+          ...provider.settings(),intent:'pick',context:'支持的队伍：'+favorite,
           schedule:matches.map(m=>describe(m).slice(0,150)),messages:[{content:text}]
         })});
       if(!res.ok)throw Error();
@@ -340,14 +341,14 @@ export function initCompanion(){
     try{
       if(!['localhost','127.0.0.1','[::1]'].includes(location.hostname))throw Error();
       const res=await fetch('/arena-companion',{method:'POST',signal:controller.signal,
-        headers:{'Content-Type':'application/json'},body:JSON.stringify({context:context+guidance,messages,schedule:items.map(m=>describe(m).slice(0,150)),useCloud:provider.useCloud()})});
+        headers:{'Content-Type':'application/json'},body:JSON.stringify({context:context+guidance,messages,schedule:items.map(m=>describe(m).slice(0,150)),...provider.settings()})});
       if(request!==controller)return;
       if(res.status===429){thinking.textContent='阿橙正在回答另一条消息，等几秒再问我吧。';return;}
       if(!res.ok)throw Error();
       const result=await res.json();
       const {reply}=result;
       if(request!==controller||!reply)throw Error();
-      const answer=discussing()||result.provider==='deepseek'?reply:groundedReply(state,text,reply);
+      const answer=discussing()||knownProvider(result.provider)?reply:groundedReply(state,text,reply);
       thinking.textContent=answer;hub?.answer(answer);
       history=[...messages,{content:answer}].slice(-6);
       provider.showResult(result);
@@ -385,6 +386,18 @@ export function initCompanion(){
   }
   return {
     connect(value){hub=value;},ask,
+    predict(game){
+      if(!state)return;
+      if(panel.hidden)toggle.click();
+      showPage('chat');
+      if(game){
+       const next=fresh(game.sport,game.left,game.right);
+       Object.assign(next,{a:game.a,b:game.b,minute:Math.min(formats[game.sport].duration,Math.floor(game.seconds/60))});
+       reset(next);
+      }
+      if(discussing()){say(angle(selected));return;}
+      say(snapshot(state)+'\n'+outlook(state)+'\n'+watchPoint(state));
+    },
     comment(t){if(state)say(t);},
     unlink(){if(linked?.metric==='kills')deselect();linked=null;commentary?.abort();},
     async rivalry(fact){
@@ -394,7 +407,7 @@ export function initCompanion(){
       const timer=setTimeout(()=>active.abort(),13000);
       try{
         const res=await fetch('/arena-companion',{method:'POST',signal:active.signal,headers:{'Content-Type':'application/json'},
-          body:JSON.stringify({useCloud:provider.useCloud(),context:linked.source+' 红方 '+linked.left+' 对蓝方 '+linked.right+'。'+fact,
+          body:JSON.stringify({...provider.settings(),context:linked.source+' 红方 '+linked.left+' 对蓝方 '+linked.right+'。'+fact,
             messages:[{content:'写两句友好的看台斗嘴，红方球迷阿橙先说，蓝方球迷阿蓝再接，格式为阿橙：… 阿蓝：… 每人一句，不复述比分，不编造事件。'}]})});
         if(!res.ok)return;
         const {reply}=await res.json();
@@ -431,7 +444,7 @@ export function initCompanion(){
       const timer=setTimeout(()=>controller.abort(),39000);
       try{
         const res=await fetch('/arena-companion',{method:'POST',signal:controller.signal,headers:{'Content-Type':'application/json'},
-          body:JSON.stringify({useCloud:provider.useCloud(),context:ticket.source+'，本场已经结束。'+ticket.review+' 记录：'+ticket.highlight+'。用户欢呼 '+ticket.cheers+' 次。',
+          body:JSON.stringify({...provider.settings(),context:ticket.source+'，本场已经结束。'+ticket.review+' 记录：'+ticket.highlight+'。用户欢呼 '+ticket.cheers+' 次。',
             messages:[{content:'给看完比赛的我写一句暖心的散场留言。只谈观赛感受，不报比分、胜负，不提战术和下一步建议。'}]})});
         if(!res.ok||id!==linked?.session)return;
         const result=await res.json();

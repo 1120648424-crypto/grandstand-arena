@@ -1,8 +1,9 @@
+import {poseGesture} from './upset-gesture.js';
 import * as T from './vendor/three.js';
 import {ellipsoid, fabric, pivot} from './avatar-body.js';
-import {smokeCue} from './avatar-options.mjs';
+import {mascotHands,smokeCue} from './avatar-options.mjs';
 
-const fur=fabric('#8c7667');
+const fur=fabric(mascotHands['faker-squirrel']);
 const mask=fabric('#e5c6a7');
 const membrane=fabric('#b78466');
 const paw=fabric('#5d463d',.65);
@@ -13,9 +14,9 @@ const charcoal=fabric('#22212a',.47);
 const knit=fabric('#312634');
 const trim=fabric('#564251');
 const horn=fabric('#42313e',.53);
-const red=fabric('#b6313e',.56);
+const red=fabric(mascotHands['theshy-goat'],.56);
 const darkRed=fabric('#812530',.66);
-const gold=fabric('#f3a919',.48);
+const gold=fabric(mascotHands['milk-dragon'],.48);
 const cream=fabric('#ffda82',.54);
 const orange=fabric('#de7c22',.54);
 const blush=fabric('#ee9466',.64);
@@ -345,8 +346,9 @@ function makeFigure(parent,spec,style){
    spec.arm,spec.arm*.69,spec.armRadii);
   const grip=-spec.arm*.81;
   const handMaterial=goat?red:spec.skin;
-  ellipsoid(elbow,handMaterial,0,grip,.021,...spec.hand);
-  small(elbow,handMaterial,-side*.045,grip+.027,.048,.037,.046,.039).rotation.z=-side*.37;
+  const palm=ellipsoid(elbow,handMaterial,0,grip,.021,...spec.hand);
+  const thumb=small(elbow,handMaterial,-side*.045,grip+.027,.048,.037,.046,.039);
+  thumb.rotation.z=-side*.37;
   if(goat){
    const cuff=ellipsoid(elbow,trim,0,grip+.065,0,.069,.025,.066);
    cuff.rotation.x=.12;
@@ -355,7 +357,7 @@ function makeFigure(parent,spec,style){
    const wing=ellipsoid(shoulder,membrane,-side*.051,-spec.arm*.47,-.042,.101,.154,.038);
    wing.rotation.z=side*.24;
   }
-  arms.push({shoulder,elbow,grip,handSkin:handMaterial});
+  arms.push({side,palm,thumb,shoulder,elbow,grip,handSkin:handMaterial,offset:side*spec.shoulder});
 
   const {upper:hip,lower:knee}=limb(root,spec.skin,side*spec.form[1]*.49,spec.waist-.114,
    spec.leg*.57,spec.leg*.63,spec.legRadii);
@@ -370,6 +372,8 @@ function makeFigure(parent,spec,style){
     small(foot,squirrel?paw:cream,toe*.047,-.009,.172-Math.abs(toe)*.015,.012,.014,.016);
    }
   }
+  hip.name=side<0?'hipL':'hipR';
+  knee.name=side<0?'kneeL':'kneeR';
   legs.push({hip,knee,foot});
  }
  const smokeOrigin=new T.Vector3(0,spec.waist+.04,-spec.form[1]*spec.depth);
@@ -394,18 +398,19 @@ export function makeMascots(parent,reference){
   const {shoulder,elbow:hand,grip,handSkin}=active.arms[1];
   return {shoulder,hand,grip,handSkin,mouth:active.mouthOrigin,smokeOrigin:active.smokeOrigin};
  }
- function pose(action,strength,time,standing){
+ function pose(action,strength,time,standing,gait){
   if(!active)return;
   const {root,torso,head,arms,legs,tail,mouth,pupils,spec,pursedMouth}=active;
   const dance=action==='dance', gas=action==='gas', walk=action==='walk';
   const bounce=dance?(1+Math.sin(time*16))*.028*strength:0;
   const sitting=.605-spec.waist;
   const upright=.114+spec.leg*1.25+spec.foot[1]-spec.waist;
-  root.position.y=T.MathUtils.lerp(sitting,upright,standing)-bounce;
+  root.position.y=T.MathUtils.lerp(sitting,upright,standing)-bounce+(gait?.rise||0);
   torso.rotation.copy(reference.torso.rotation);
   for(const [index,arm] of arms.entries()){
    arm.shoulder.rotation.copy(reference.arms[index].shoulder.rotation);
    arm.elbow.rotation.copy(reference.arms[index].elbow.rotation);
+   poseGesture(arm,action==='upset'?strength:0);
   }
   for(const [index,leg] of legs.entries()){
    leg.hip.rotation.copy(reference.legs[index].hip.rotation);

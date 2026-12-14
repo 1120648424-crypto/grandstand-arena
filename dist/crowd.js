@@ -7,6 +7,8 @@ export function initCrowd(overlay) {
     nooo: {symbol: '😫', label: '不要啊'},
     flare: {symbol: '🎆', label: '烟花'},
     smoke: {symbol: '💨', label: '抽烟'},
+    gas: {symbol:'💨', label:'放屁'},
+    dance: {symbol:'🕺', label:'尬舞'},
     betel: {symbol: '槟', label: '吐槟榔'},
   };
   let context, master, noise, shout, muted = false, last = -Infinity;
@@ -121,7 +123,7 @@ export function initCrowd(overlay) {
     effect.append(symbol, label);
     overlay.append(effect);
     effect.addEventListener('animationend', () => effect.remove(), {once: true});
-    if (muted || type === 'flare' || type === 'smoke' || type === 'betel') return;
+    if (muted || type==='gas' || type==='dance' || type === 'flare' || type === 'smoke' || type === 'betel') return;
     audio();
     if (!context) return;
     const now = context.currentTime + .02;

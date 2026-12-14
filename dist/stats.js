@@ -1,3 +1,4 @@
+import {preview} from './fixture-preview.js';
 // 赛事中心：分类浏览 CS2 / 无畏契约 / 英雄联盟 / 体育 / 电影演出
 // 「近期赛程」实时抓取：电竞来自 Liquipedia API，体育来自 TheSportsDB（失败自动降级为提示）；
 // 「赛果与数据」为带来源与日期的示例/历史数据，接入付费 API 后可替换。
@@ -6,7 +7,9 @@ const CATEGORIES = [
   { key: 'cs2',    name: 'CS2',       icon: '🎯', lp: 'counterstrike' },
   { key: 'val',    name: '无畏契约',  icon: '🔫', lp: 'valorant' },
   { key: 'lol',    name: '英雄联盟',  icon: '⚔️', lp: 'leagueoflegends' },
-  { key: 'sports', name: '体育',      icon: '⚽', lp: null },
+  { key: 'football', name: '足球', icon: '⚽' },
+  { key: 'basketball', name: '篮球', icon: '🏀' },
+  { key: 'sports', name: '体育', icon: '🏆', lp: null },
   { key: 'movies', name: '电影演出',  icon: '🎬', lp: null },
 ];
 
@@ -254,7 +257,50 @@ function renderSample(container, items) {
   }
 }
 
-export async function initStats(container) {
+async function renderSport(node,sport,predict){
+ const football=sport==='football',league=football?'英超':'NBA';
+ const note=E('p','event-empty','正在读取 '+league+' 赛程…');
+ node.append(note);
+ try{
+  const res=await fetch('/arena-schedule',{signal:AbortSignal.timeout(9000)});
+  if(!res.ok)throw Error();
+  const {games,unavailable,partial=[]}=await res.json();
+  const order={live:0,pre:1,end:2};
+  const list=games.filter(g=>g.sport===sport).sort((a,b)=>order[a.phase]-order[b.phase]||
+    (a.phase==='end'?-1:1)*(Date.parse(a.start)-Date.parse(b.start)));
+  if(!list.length&&(unavailable.includes(league)||partial.includes(league)))throw Error();
+  if(!list.length){note.textContent=league+' 近一周暂无赛程';return;}
+  const first=list[0];
+  note.textContent='ESPN · '+league+' · '+(first.stale?'缓存数据 · ':'')+
+    new Date(first.updated).toLocaleTimeString('zh-CN')+' 更新 · 比分可能延迟'+(partial.includes(league)?' · 部分日期不可用':'');
+  const grid=E('div','home-schedule-grid');
+  node.append(grid);
+  for(const g of list){
+   const start=new Date(g.start);
+   const date=start.toLocaleDateString('zh-CN',{month:'numeric',day:'numeric'});
+   const time=start.toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',hour12:false});
+   const card=E('article','sched-card sport-card');
+   card.append(E('div','sched-event',date+' '+time+' · '+g.clock+(g.stale?' · 缓存':'')),
+    E('b','',g.left+(g.phase==='pre'?' vs ':' '+g.a+' ∶ '+g.b+' ')+g.right));
+   const open=E('button','',g.phase==='end'?'查看赛果':'预览与预测');
+   open.onclick=()=>preview({...g,event:league,cat:football?'足球':'篮球',cls:'sports',date,time,
+    status:g.phase==='end'?'final':g.phase,score:g.phase==='pre'?null:[g.a,g.b],platform:'ESPN'});
+   card.append(open);
+   if(g.phase!=='end'&&!g.stale&&document.getElementById('home').hidden){
+    const ask=E('button','','阿橙分析');
+    ask.onclick=()=>predict(g);
+    card.append(ask);
+   }
+   grid.append(card);
+  }
+ }catch{
+  note.textContent='赛程连接暂不可用，可查看官方赛程。';
+  const link=E('a','',league+' 官方赛程 ↗');
+  link.href=football?'https://www.premierleague.com/en/matches':'https://www.nba.com/schedule';
+  link.target='_blank';link.rel='noreferrer';node.append(link);
+ }
+}
+export async function initStats(container,predict) {
   container.innerHTML = '';
   const tabs = E('nav', 'event-tabs');
   const content = E('div', 'event-content');
@@ -282,6 +328,11 @@ export async function initStats(container) {
     const seq = ++renderSeq;
     const cat = CATEGORIES.find(c => c.key === key);
     content.replaceChildren();
+    if(['football','basketball'].includes(key)){
+      const area=E('div','sport-schedule');
+      content.append(area);
+      return renderSport(area,key,predict);
+    }
 
     // 赛果与数据：同步渲染，不等待网络
     const sample = SAMPLE[key] || [];
@@ -308,6 +359,11 @@ export async function initStats(container) {
     }
   }
 
+  const visibleSport=()=>['football','basketball'].includes(active)&&
+    !document.hidden&&!container.closest('[hidden]')&&!document.querySelector('dialog[open]');
+  const refresh=()=>{if(visibleSport())void renderContent();};
+  new MutationObserver(refresh).observe(container.closest('aside'),{attributes:true,attributeFilter:['hidden']});
+  setInterval(refresh,60000);
   renderTabs();
   await renderContent();
 }

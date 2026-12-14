@@ -219,3 +219,15 @@ test('plaza games share a room without moving players or mixing scores', {timeou
   assert.equal(after.data.games.football.scores[host.first.data.selfId],undefined);
   guest.close();peer.close();
 });
+
+test('late and duplicate movements cannot rewind the room snapshot', async t => {
+  const connect=await startServer(t);
+  const walker=await connect(6,'esports');
+  const position={x:0,z:9,yaw:0};
+  for(const [seq,z] of [[1,10],[3,9],[2,9.5],[3,10]]){
+    assert.equal((await walker.send('move',{...position,z,seq})).status,204);
+  }
+  const observer=await connect(6,'esports');
+  const peer=observer.first.data.players.find(p=>p.id===walker.first.data.selfId);
+  assert.deepEqual(peer.position,position);
+});

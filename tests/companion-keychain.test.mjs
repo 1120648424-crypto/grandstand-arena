@@ -14,6 +14,9 @@ test('keychain survives reopening, local mode, and explicit removal',
     assert.deepEqual(await createVault(name).read(),{key,cloud:true});
     await store.save(key,false);
     assert.deepEqual(await createVault(name).read(),{key,cloud:false});
+    const keys={deepseek:key,gemini:randomUUID(),openai:'sk-'+randomUUID(),qwen:'sk-'+randomUUID()};
+    await store.save(keys.gemini,true,'gemini',keys);
+    assert.deepEqual(await createVault(name).read(),{key:keys.gemini,provider:'gemini',cloud:true,keys});
     await store.remove();
     assert.equal(await createVault(name).read(),null);
   });

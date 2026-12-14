@@ -39,7 +39,7 @@ export function plazaActions(host,player,start,interact){
   host.dataset.sips=seat?.mug?String(seat.mug.left):'';
   sit.textContent=moving?'取消':seat?'起身':'坐下';
   sip.hidden=!mug;
-  sip.textContent=mug?.left?'喝一口':'续杯';
+  sip.textContent=mug?.left?'喝酒 · 1 分':'续杯';
   sit.disabled=!!phase&&!moving;sip.disabled=!!phase;
  }
  function resetCup(){
@@ -59,7 +59,7 @@ export function plazaActions(host,player,start,interact){
  }
  function use(mug){
   if(!mug.left){mug.fill(3);refresh();start();return;}
-  drink=mug;begin('sip');
+  if(interact('drink')){drink=mug;begin('sip');}
  }
  function approach(place,mug){
   if(!place||phase&&phase!=='approach')return;
@@ -92,7 +92,7 @@ export function plazaActions(host,player,start,interact){
    if(len>.0001){
     const x=(goal.x-p.x)/len,z=(goal.z-p.z)/len;
     p.x+=x*step;p.z+=z*step;player.rotation.y=Math.atan2(x,z);
-    if(player.userData.action!=='walk'||now>player.userData.until-180)setSupporterAction(player,'walk');
+
    }
    if(len-step<.0001)walk.shift();
    if(!walk.length){

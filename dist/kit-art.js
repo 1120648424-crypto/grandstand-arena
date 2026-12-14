@@ -106,14 +106,14 @@ export function paintFront(ctx,kit,logo){
   }
 }
 
-export function kitBack(kit,name){
+export function kitBack(kit,name,number){
  return paint(512,450,ctx=>{
   if(kit.sport==='basketball'){
    print(ctx,name,256,76,475,78,kit.accent,'#fff4df');
-   print(ctx,kit.number,256,267,370,285,kit.accent,'#fff4df');
+   print(ctx,number||kit.number,256,267,370,285,kit.accent,'#fff4df');
   }else{
    print(ctx,name,256,106,475,88,'#fff');
-   if(kit.sport==='football')print(ctx,kit.number,256,272,355,214,'#fff');
+   if(number||kit.sport==='football')print(ctx,number||kit.number,256,272,355,214,'#fff');
   }
  });
 }

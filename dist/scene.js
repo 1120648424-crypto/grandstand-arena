@@ -1,3 +1,5 @@
+import {viewerRig} from './venue-self.js';
+import {duoEffects} from './duo-effects.js';
 import {angleBetween,turnTowards,easeVelocity} from './view-motion.mjs';
 import {orangeCat} from './orange-cat.js';
 import {createVenueGames} from './venue-games.js';
@@ -6,7 +8,7 @@ export {initJerseyPreview} from './supporter.js';
 import * as T from './vendor/three.js';
 import {CSS3DRenderer,CSS3DObject} from './vendor/css3d.js';
 import {buildInterior} from './venue-interior.js';
-import {ROOM_CAPACITIES, movePlayer, roomForCapacity, routeToSeat, chair, walkwayHeight} from './venue-layout.mjs';
+import {ROOM_CAPACITIES, walkAisle, roomForCapacity, routeToSeat, chair, walkwayHeight} from './venue-layout.mjs';
 import {createVenuePlayers} from './venue-players.js';
 import {DEFAULT_THEME, VENUE_THEMES} from './venue-themes.mjs';
 import {buildThemeDecor, VENUE_FINISHES} from './venue-theme-decor.js';
@@ -119,6 +121,10 @@ export function initScene(stage,screenElement){
    cat.pose(catPose,Math.min(1,(now-catStart)/1600));
  }
  const roomPlayers = createVenuePlayers(world, stage, roomGroups);
+ const self=viewerRig(world,stage);
+ let selfId,viewCam=cam,tap;
+ const duo=duoEffects(world,id=>id===selfId?self.ensure():roomPlayers.model(id),
+  (id,type)=>id===selfId?self.react(type):roomPlayers.react(id,type),id=>id===selfId);
  const canvas = gl.domElement;
  const pressed = new Set();
  const particles = [];
@@ -241,6 +247,7 @@ export function initScene(stage,screenElement){
  }
 
  function reset() {
+   self.reset();duo.clear();tap=null;
    listening=catPlaced=catTurning=false;catSpeed=0;
    gameView=null;miniGames.setInput(null);playBall.hidden=true;delete stage.dataset.activity;
    void setCinemaMode(false,false);
@@ -283,6 +290,22 @@ export function initScene(stage,screenElement){
    drag.edgeX=edgeSpeed(event.clientX,drag.bounds.left,drag.bounds.right);
    drag.edgeY=edgeSpeed(event.clientY,drag.bounds.top,drag.bounds.bottom);
  }
+ stage.addEventListener('pointerdown',e=>{
+   tap=sceneVisible&&!gameView&&!cinemaMode&&!transition&&e.button===0&&
+    !e.target.closest('button,input,a,video,iframe,select')?{x:e.clientX,y:e.clientY,id:e.pointerId}:null;
+ });
+ stage.addEventListener('pointermove',e=>{
+   if(tap&&Math.hypot(e.clientX-tap.x,e.clientY-tap.y)>6)tap=null;
+ });
+ stage.addEventListener('pointercancel',()=>{tap=null;});
+ stage.addEventListener('click',e=>{
+   if(!tap||Math.hypot(e.clientX-tap.x,e.clientY-tap.y)>6)return;
+   tap=null;
+   const rect=stage.getBoundingClientRect();
+   const pointer=new T.Vector2((e.clientX-rect.left)*2/rect.width-1,1-(e.clientY-rect.top)*2/rect.height);
+   const id=roomPlayers.pick(pointer,viewCam);
+   if(id)stage.dispatchEvent(new CustomEvent('spectator-select',{detail:{id,x:e.clientX,y:e.clientY}}));
+ });
  stage.onpointerdown = event => {
    if (!sceneVisible||gameView||cinemaMode||!mouseLookEnabled||event.button!==0||drag||transition||
        event.target.closest('button,a,input,select,textarea,video,iframe,[contenteditable]'))return;
@@ -318,7 +341,7 @@ export function initScene(stage,screenElement){
    renderDirty=true;
    const dx = distance * (side * Math.cos(basis) - forward * Math.sin(basis));
    const dz = distance * (-forward * Math.cos(basis) - side * Math.sin(basis));
-   const {x, z} = movePlayer(cam.position.x, cam.position.z, dx, dz, activeSeats, activeTheme);
+   const {x, z} = walkAisle(cam.position.x, cam.position.z, dx, dz, activeSeats, activeTheme);
    if(!mouseLookEnabled&&Math.hypot(x-cam.position.x,z-cam.position.z)>.00001){
      followTarget=Math.atan2(cam.position.x-x,cam.position.z-z);
    }
@@ -353,7 +376,7 @@ export function initScene(stage,screenElement){
 
  function state() {
    const {x, z} = gameView?.position??cam.position;
-   return {entered, seatedSeat: seatedSeat?.label, destination: route?.seat.label, transitioning: Boolean(transition||cinemaAnimation), cameraTransition:transition?.kind==='game', x, z, yaw:gameView?.yaw??yaw};
+   return {entered, seatedSeat: seatedSeat?.label, destination: route?.seat.label, transitioning: Boolean(transition||cinemaAnimation), cameraTransition:transition?.kind==='game', x, z, bodyYaw:self.heading(), yaw:gameView?.yaw??yaw};
  }
  function removeParticle(obj) {
    obj.removeFromParent();
@@ -436,7 +459,7 @@ export function initScene(stage,screenElement){
      return;
    }
    const animating=Boolean(catTurning || now<catStart+1600 || transition || route || pressed.size || padKeys.size || forwardSpeed || sideSpeed || particles.length ||
-     roomPlayers.needsFrame(now) || drag?.edgeX || drag?.edgeY || followTarget!==null ||
+     duo.active() || self.busy(now) || roomPlayers.needsFrame(now) || drag?.edgeX || drag?.edgeY || followTarget!==null ||
      (!gameView&&entered&&!seatedSeat&&Math.abs(cam.position.y-eyeHeight(cam.position.z))>.001));
    if(!renderDirty&&!animating&&!wasAnimating)return;
    renderDirty=false;wasAnimating=animating;
@@ -470,12 +493,15 @@ export function initScene(stage,screenElement){
    }
    if(drag&&(drag.edgeX||drag.edgeY))look(drag.edgeX*dt*1.1,drag.edgeY*dt*.7);
    cam.rotation.set(pitch, yaw, 0, 'YXZ');
-   roomPlayers.animate(now, dt, cam.position, Boolean(gameView));
+   duo.restoreFacing();
+   viewCam=self.update(cam,activeRoom,yaw,pitch,!seatedSeat&&!transition,now,dt,duo.active());
+   roomPlayers.animate(now, dt, viewCam.position, Boolean(gameView), cam.position);
+   duo.animate(now,viewCam);
    animateEffects(now, dt);
    screenWindow.visible=!gameView;
    placeCat(now,dt);
-   gl.render(world, cam);
-   css.render(cssScene, cam);
+   gl.render(world, viewCam);
+   css.render(cssScene, viewCam);
 
  }
  syncRendering();
@@ -510,12 +536,20 @@ export function initScene(stage,screenElement){
    catFocus(value){listening=value;renderDirty=true;},
    catEnabled(value){catOn=value;renderDirty=true;},
    catAction(action){if(!reducedMotion.matches&&catOn){catStart=performance.now();catPose=action;renderDirty=true;}},
-   syncPlayers(...args){roster=args[0];roomPlayers.sync(...args,activeTheme);renderDirty=true},
+   setThirdPerson(value){self.set(value);renderDirty=true;},
+   thirdPerson(){return self.active()&&!cinemaMode;},
+   interact(kind,a,b){if(!cinemaMode&&!gameView){duo.play(kind,a,b);renderDirty=true;}},
+   syncPlayers(...args){roster=args[0];selfId=args[1];self.appearance(roster.find(p=>p.id===selfId)?.appearance);roomPlayers.sync(...args,activeTheme);renderDirty=true},
    movePlayer(...args){roomPlayers.move(...args);renderDirty=true},
-   react(type, id, self = false, onExhale) {
+   react(type, id, local = false, onExhale) {
      renderDirty=true;
-     if(type==='betel')betelEffect(id,self);
-     if(!self)roomPlayers.react(id,type,onExhale);
+     if(type==='drink'){
+       if(!gameView&&!cinemaMode&&(!local||self.active()))duo.play('喝酒',local?selfId:id);
+       return;
+     }
+     if(type==='betel')betelEffect(id,local);
+     if(!local)roomPlayers.react(id,type,onExhale);
+     else if(self.active()&&!cinemaMode)self.react(type,onExhale);
    },
    dispose() {
      sceneVisible=false;

@@ -5,14 +5,14 @@ export function createVenueRoom({update, receive}) {
   let stream;
   let session;
   let revision = 0;
-  let state;
+  let state,moveSeq=0;
 
   function publish(status, selection, members = {}) {
     state = {status, ...selection, selfId: null, players: [], ...members};
     update(state);
   }
 
-  async function join({theme, capacity, scope='default', platform, roomId}) {
+  async function join({theme, capacity, scope='default', platform, roomId,hostKey}) {
     const attempt = ++revision;
     stream?.close();
     session = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
@@ -26,7 +26,7 @@ export function createVenueRoom({update, receive}) {
     }
 
     const url = new URL('./arena-room/events', import.meta.url);
-    url.search = new URLSearchParams({...selection, session,...(platform&&roomId?{platform,roomId}:{})});
+    url.search = new URLSearchParams({...selection, session,...(hostKey?{hostKey}:{}),...(platform&&roomId?{platform,roomId}:{})});
     const connection = new EventSource(url);
     stream = connection;
     connection.addEventListener('room', event => {
@@ -52,6 +52,7 @@ export function createVenueRoom({update, receive}) {
     if (state?.status === 'local') return 204;
     if (state?.status !== 'joined') return 503;
     const attempt = revision;
+    if(type==='move')fields={...fields,seq:++moveSeq};
     const {theme, capacity, scope, selfId} = state;
     const url = new URL('./arena-room/action', import.meta.url);
     url.search = new URLSearchParams({...(type==='fan'?{}:fields), theme, capacity, scope, session, selfId, action: type});

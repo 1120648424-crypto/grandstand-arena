@@ -1,6 +1,6 @@
 import * as T from './vendor/three.js';
 import {buildCigarette,makeEmberTrail,makeSmokePuffs,smokingContact} from './avatar-smoking.js';
-import {smokeCue,smokeDuration} from './avatar-options.mjs';
+import {handColor,smokeCue,smokeDuration} from './avatar-options.mjs';
 import {ellipsoid,fabric,pivot} from './avatar-body.js';
 
 // Render only the foreground gesture while the venue's renderer is asleep in cinema mode.
@@ -60,6 +60,7 @@ function foreground(canvas){
   const enter=ease(time,0,.32),leave=ease(time,2.02,2.59);
   const lift=enter*(1-leave);
   const approach=contact*(reduced.matches ? .22 : 1);
+  skin.color.set(handColor(appearance));
   if(appearance?.jerseyColor)jersey.color.set(appearance.jerseyColor);
   hand.position.set(1.01-1.43*approach+1.32*(1-lift),-.41-.77*approach-3.3*(1-lift),0);
   hand.rotation.set(.09+approach*.18,-.12+approach*.28,.13-.25*approach-.27*leave);

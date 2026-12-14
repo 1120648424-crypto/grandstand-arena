@@ -1,3 +1,4 @@
+import {poseGesture} from './upset-gesture.js';
 import * as T from './vendor/three.js';
 
 const profiles = {
@@ -65,9 +66,9 @@ export function makeBody(parent, skin) {
   const sleeve=ellipsoid(shoulder,sleeveFabric,0,0,0,1,1,.94,geometries.upperArm);
   const cuff=ellipsoid(shoulder,trim,0,-.202,0,.097,.036,.091,tube);
   const wrist=ellipsoid(elbow,trim,0,-.166,0,.064,.037,.062,tube);
-  ellipsoid(elbow,skin,0,-.233,.006,.059,.076,.05);
-  ellipsoid(elbow,skin,-side*.039,-.206,.028,.028,.036,.026);
-  arms.push({side,shoulder,elbow,forearm,cuff,wrist,sleeve});
+  const palm=ellipsoid(elbow,skin,0,-.233,.006,.059,.076,.05);
+  const thumb=ellipsoid(elbow,skin,-side*.039,-.206,.028,.028,.036,.026);
+  arms.push({grip:-.233,handSkin:skin,side,shoulder,elbow,forearm,cuff,wrist,sleeve,palm,thumb});
 
   const hip=pivot(body,side*.122,-.028,0);
   const knee=pivot(hip,0,-.283,0);
@@ -79,6 +80,8 @@ export function makeBody(parent, skin) {
   for(let lace=0;lace<2;lace++){
    ellipsoid(ankle,sole,0,.049,.064+lace*.035,.043,.007,.011);
   }
+  hip.name=side<0?'hipL':'hipR';
+  knee.name=side<0?'kneeL':'kneeR';
   legs.push({side,hip,knee,ankle});
  }
  let tailoring, armholes, fitted=false;
@@ -165,21 +168,43 @@ export function makeBody(parent, skin) {
    hip.scale.set(fitted?.86:1,1,fitted?.92:1);
   }
  }
- function pose(action, strength, time, standing) {
+ function pose(action, strength, time, standing, gait) {
   const walk=action==='walk';
+  const moving=gait?.weight||0;
+  const weight=moving||(walk?strength:0);
+  const phase=moving?gait.phase:time*10;
   const dance=action==='dance';
   const bounce=dance?(1+Math.sin(time*16))*.035*strength:0;
-  body.position.y=T.MathUtils.lerp(.54,.69,standing)-bounce;
+  const rise=moving?gait.rise:-.066*(weight*Math.sin(phase))**2;
+  body.position.y=T.MathUtils.lerp(.54,.69,standing)-bounce+rise;
   for(const {side,hip,knee,ankle} of legs) {
-   const stride=walk?Math.sin(time*10)*side*strength:0;
-   hip.rotation.x=-1.46*(1-standing)+stride*.58-bounce*4.5;
-   knee.rotation.x=1.46*(1-standing)+Math.max(0,-stride)*.82+bounce*9;
+   const stride=Math.sin(phase)*side*weight;
+   const swing=Math.max(0,-Math.cos(phase)*side)*weight;
+   hip.rotation.x=-1.46*(1-standing)+stride*.56-.32*swing-bounce*4.5;
+   knee.rotation.x=1.46*(1-standing)+swing*.84+bounce*9;
    ankle.rotation.x=-(hip.rotation.x+knee.rotation.x)*.7;
   }
-  for(const {side,shoulder,elbow} of arms) {
+  for(const arm of arms) {
+   const {side,shoulder,elbow,palm,thumb}=arm;
+   const spreadHand=(action==='high'&&side>0||action==='hug'||action==='clap')?strength:0;
+   // Keep the idle rig light. Add articulated fingertips only on an open hand.
+   if(spreadHand&&!arm.fingers){
+    arm.fingers=pivot(elbow,0,-.249,.006);
+    for(const [i,len] of [.065,.073,.069,.055].entries()){
+     const joint=ellipsoid(arm.fingers,skin,side*(i-1.5)*.032,-len*.55,0,.017,len*.69,.017);
+     joint.rotation.z=side*(i-1.5)*.13;
+    }
+   }
+   if(arm.fingers){
+    arm.fingers.visible=spreadHand>.01;
+    arm.fingers.scale.y=spreadHand;
+    palm.scale.set(.059+.006*spreadHand,.076-.016*spreadHand,.05-.015*spreadHand);
+    thumb.position.x=-side*(.039+.026*spreadHand);
+    thumb.rotation.z=-side*.74*spreadHand;
+   }
    let lift=0, spread=side*.13, bend=-.14;
    switch(action) {
-    case 'walk': lift=Math.sin(time*10)*side*.47; break;
+    case 'walk': lift=-Math.sin(phase)*side*.47; break;
     case 'high': lift=side>0?-2.38:-.1;spread=side*.24;break;
     case 'hug': lift=-1.38;spread=side*.68;bend=-.7;break;
     case 'toast': lift=side>0?-1.2:-.08;bend=side>0?-1:-.1;break;
@@ -188,15 +213,26 @@ export function makeBody(parent, skin) {
     case 'raise':
     case 'cheer':
     case 'flare': spread=side*(2.11+.16*Math.sin(time*12)); bend=-.25; break;
-    case 'throw': lift=side>0?-1.2+Math.cos(time*5)*.91:-.32; spread=side*.72; bend=-.9; break;
+    case 'throw': {
+     const release=T.MathUtils.smoothstep(time,.12,.29);
+     const finish=1-T.MathUtils.smoothstep(time,.32,.83);
+     lift=side>0?(-2.68+release*1.45)*finish:-.34*finish;
+     spread=side*(.13+.52*finish);
+     bend=side>0?-1.48*(1-release)-.16:-.28;
+     break;
+    }
     case 'dance': lift=-.58+side*Math.sin(time*10)*.7; spread=side*(.96+.5*Math.cos(time*10)); bend=-1.3; break;
     case 'carrot': lift=side>0?-1.13:-.28; spread=side>0?-.24:-.69; bend=side>0?-1.55:-.64; break;
     case 'gas': lift=side*Math.sin(time*19)*.74; spread=side*.29; bend=-1.05; break;
    }
-   shoulder.rotation.set(lift*strength,0,T.MathUtils.lerp(side*.13,spread,strength),'ZXY');
+   const armSwing=-Math.sin(phase)*side*.48*weight;
+   const blend=walk||action==='stand'||action==='idle'?1:1-strength;
+   shoulder.rotation.set((walk?0:lift*strength)+armSwing*blend,0,T.MathUtils.lerp(side*.13,spread,strength),'ZXY');
    elbow.rotation.set(T.MathUtils.lerp(-.14,bend,strength),0,0);
+   if(parent.visible&&body.visible)poseGesture(arm,action==='upset'?strength:0);
   }
-  torso.rotation.z=dance?Math.sin(time*8)*.195*strength:0;
+  torso.rotation.y=.11*Math.sin(phase)*weight;
+  torso.rotation.z=dance?Math.sin(time*8)*.195*strength:.032*Math.cos(phase)*weight;
   torso.rotation.x=action==='gas'?.35*strength:0;
   if((action==='idle'||action==='stand')&&fitted&&standing>.99){
    arms[0].shoulder.rotation.z=-.23;

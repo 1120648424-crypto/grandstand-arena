@@ -1,3 +1,5 @@
+import {throwable} from './dist/throwables.mjs';
+import {sharedSource} from './dist/shared-source.mjs';
 import {randomUUID,createHash} from 'node:crypto';
 import {liveGame} from './live.mjs';
 
@@ -8,7 +10,7 @@ const members=room=>Array.from(room.members.values()).filter(m=>m.fan);
 const deliver=(m,data)=>m.response.write('event: fan\ndata: '+JSON.stringify(data)+'\n\n');
 const ranking=(room)=>members(room).map(m=>({...m.fan,id:m.player.id}));
 function send(room,extra={}){
-  const data={type:'board',people:ranking(room),match:room.match,noise:room.noise,round:room.round,...extra};
+  const data={type:'board',hostId:room.hostId,cast:room.cast||null,share:room.share||null,people:ranking(room),match:room.match,noise:room.noise,round:room.round,...extra};
   for(const m of members(room))deliver(m,data);
 }
 function fresh(){
@@ -86,6 +88,8 @@ export function createFanHub(){
   }
   function leave(room,m){
     online.delete(m);
+    if(room.share?.owner===m.player.id)room.share=null;
+    for(const n of members(room))if(n.cage?.from===m.player.id)n.cage=null;
     if(room.match?.owner===m.player.id)room.match.owner=members(room)[0]?.player.id;
     if(!room.members.size){
       clearTimeout(room.liveTimer);clearTimeout(room.roundTimer);
@@ -104,7 +108,8 @@ export function createFanHub(){
       if(m.fan&&uid!==m.fan.uid)return 409;
       room.noise??={red:0,blue:0};
       m.fan??={...fresh(),uid,side:'',mic:false};
-      m.fan.name=clean(b.name,12)||m.player.name;
+      m.fan.name=clean(b.name,12)||('观众 '+m.number);
+      m.player.name=m.fan.name;
       m.pals=new Set(b.pals.slice(0,150));
       online.add(m);
       if(room.match&&!room.match.owner)room.match.owner=id;
@@ -116,6 +121,53 @@ export function createFanHub(){
     const target=members(room).find(n=>n!==m&&n.player.id===b.target);
     const from={id,uid:m.fan.uid,name:m.fan.name};
     switch(b.kind){
+      case 'cast':{
+        if(room.hostId!==id)return 403;
+        if(!Number.isSafeInteger(b.seq)||b.seq<=(m.castSeq||0))return 409;
+        m.castSeq=b.seq;
+        room.cast=b.on===true?{key:randomUUID(),owner:id}:null;
+        break;
+      }
+      case 'screenSignal':{
+        if(!target||!room.cast||room.cast.key!==b.key)return 409;
+        const offer=id===room.hostId;
+        if(!offer&&target.player.id!==room.hostId)return 403;
+        if(b.sdp?.type!==(offer?'offer':'answer')||typeof b.sdp.sdp!=='string'||b.sdp.sdp.length>20000)return 400;
+        deliver(target,{type:'screenSignal',from,key:b.key,sdp:{type:b.sdp.type,sdp:b.sdp.sdp}});
+        return 204;
+      }
+      case 'share':{
+        if(room.hostId!==undefined&&room.hostId!==id)return 403;
+        if(room.share&&room.share.owner!==id)return 409;
+        if(b.stop){
+          if(!room.share||room.share.key!==b.key)return 409;
+          room.share=null;
+        }else{
+          const source=sharedSource(b.href);
+          if(!source)return 400;
+          room.share={key:randomUUID(),owner:id,href:source.href};
+        }
+        break;
+      }
+      case 'playback':{
+        const s=room.share;
+        if(!s||s.owner!==id||b.key!==s.key||sharedSource(s.href)?.kind!=='video')return 409;
+        if(typeof b.paused!=='boolean'||!Number.isFinite(b.time)||b.time<0||b.time>604800)return 400;
+        if(!Number.isSafeInteger(b.seq)||b.seq<=(s.playback?.seq||0))return 409;
+        s.playback={paused:b.paused,time:b.time,seq:b.seq,at:Date.now()};
+        sendAll({type:'playback',key:s.key,playback:s.playback});
+        return 204;
+      }
+      case 'cage':
+        if(!target||target.cage?.until>Date.now()||Date.now()-(m.cageAt||0)<3500)return 409;
+        m.cageAt=Date.now();
+        target.cage={from:id,key:randomUUID(),until:Date.now()+20000};
+        deliver(target,{type:'cage',from,key:target.cage.key});return 204;
+      case 'cageAnswer':
+        if(!target||!m.cage||m.cage.from!==target.player.id||b.key!==m.cage.key||m.cage.until<Date.now())return 409;
+        m.cage=null;
+        for(const n of [m,target])deliver(n,{type:'cageResult',from,target:target.player.id,accepted:b.accepted===true});
+        return 204;
       case 'side':
         if(![...sides,''].includes(b.side)||room.round?.until>Date.now())return 400;
         m.fan.side=b.side;break;
@@ -130,7 +182,13 @@ export function createFanHub(){
         if(!target||(['friend','accept'].includes(b.kind)&&target.fan.uid===m.fan.uid))return 409;
         if(b.kind==='accept'&&!m.requests?.delete(b.target))return 409;
         if(b.kind==='friend')(target.requests??=new Set()).add(id);
-        if(b.kind==='gesture'&&!['击掌','拥抱','碰杯'].includes(b.value))return 400;
+        if(b.kind==='gesture'){
+          if(!['击掌','拥抱','碰杯'].includes(b.value)&&!throwable(b.value))return 400;
+          if(Date.now()-(m.lastGesture||0)<900)return 409;
+          m.lastGesture=Date.now();
+          sendAll({type:'gesture',from,target:{id:target.player.id,name:target.fan.name},value:b.value});
+          return 204;
+        }
         deliver(target,{type:b.kind,from,value:clean(b.value,4)});return 204;
       case 'appointment':
       case 'invite':{
