@@ -1,3 +1,4 @@
+import {observeScores,refreshScores,asFixture,listingsFor,refreshListings} from './schedule-sync.js';
 import {preview} from './fixture-preview.js';
 // 赛事中心：分类浏览 CS2 / 无畏契约 / 英雄联盟 / 体育 / 电影演出
 // 「近期赛程」实时抓取：电竞来自 Liquipedia API，体育来自 TheSportsDB（失败自动降级为提示）；
@@ -138,62 +139,6 @@ const SAMPLE = {
   ],
 };
 
-const SPORT_CN = { Baseball:'棒球', Soccer:'足球', Basketball:'篮球', 'American Football':'美式橄榄球', 'Ice Hockey':'冰球', Motorsport:'赛车', Tennis:'网球', Rugby:'橄榄球', Cricket:'板球', 'Australian Football':'澳式橄榄球' };
-const THESPORTSDB_KEY = '123';
-
-// —— 实时赛程抓取 ——
-function relDate(ts) {
-  const d = new Date(ts), now = new Date();
-  const day = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
-  const diff = Math.round((day(d) - day(now)) / 86400000);
-  if (diff === 0) return '今天';
-  if (diff === 1) return '明天';
-  if (diff === -1) return '昨天';
-  return (d.getMonth() + 1) + '月' + d.getDate() + '日';
-}
-async function fetchLpSchedule(host, cat, cls) {
-  try {
-    const r = await fetch(`https://liquipedia.net/${host}/api.php?action=parse&page=Liquipedia:Matches&format=json&origin=*`);
-    if (!r.ok) return [];
-    const data = await r.json();
-    const html = data?.parse?.text?.['*'];
-    if (!html) return [];
-    const doc = new DOMParser().parseFromString(html, 'text/html');
-    const out = [];
-    for (const card of doc.querySelectorAll('.match-ticker-card')) {
-      const ts = Number(card.dataset.matchTimestamp) * 1000;
-      const time = ts ? new Date(ts).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false }) : '—';
-      const teams = [...new Set([...card.querySelectorAll(`a[href^="/${host}/"][title]`)].map(a => a.title.trim()).filter(t => t && !/[\/:#]/.test(t)))];
-      if (teams.length < 2) continue;
-      const tourA = card.querySelector('a[href*="#Results"]');
-      const event = tourA ? tourA.title.replace(/#Results$/, '').split('/').slice(0, 2).join(' ') : '实时赛程';
-      const link = tourA ? new URL(tourA.getAttribute('href'), `https://liquipedia.net`).href : `https://liquipedia.net/${host}/Liquipedia:Matches`;
-      out.push({ cat, cls, time, date: relDate(ts), event, left: teams[0], right: teams[1], link });
-      if (out.length >= 6) break;
-    }
-    return out;
-  } catch (e) { return []; }
-}
-async function fetchSportsSchedule() {
-  const d = new Date().toISOString().slice(0, 10);
-  try {
-    const r = await fetch(`https://www.thesportsdb.com/api/v1/json/${THESPORTSDB_KEY}/eventsday.php?d=${d}`);
-    if (!r.ok) return [];
-    const data = await r.json();
-    if (!data?.events?.length) return [];
-    return data.events.slice(0, 6).map(ev => {
-      const live = /^(1H|2H|HT|FT|OT|ET|P|Q|IN)/.test(ev.strStatus || '');
-      const score = (ev.intHomeScore != null || ev.intAwayScore != null) ? `${ev.intHomeScore ?? 0} : ${ev.intAwayScore ?? 0}` : '';
-      return {
-        cat: SPORT_CN[ev.strSport] || ev.strSport || '体育', cls: 'sports',
-        time: (ev.strTime || '').slice(0, 5) || '—', date: live ? '进行中 / 已结束' : '今天',
-        event: ev.strLeague || '体育赛事', left: ev.strHomeTeam || '主队', right: ev.strAwayTeam || '客队',
-        score, link: `https://www.thesportsdb.com/event/${ev.idEvent}`,
-      };
-    });
-  } catch (e) { return []; }
-}
-
 // —— 渲染 ——
 const E = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
 
@@ -209,7 +154,7 @@ function renderSchedule(container, items) {
     top.append(E('span', 'sched-cat ' + m.cls, m.cat), E('span', 'sched-time', m.time));
     const ev = E('div', 'sched-event', m.event);
     const match = E('div', 'sched-match');
-    match.append(E('b', '', m.left), m.score ? E('span', 'sched-score', m.score) : E('span', '', 'vs'), E('b', '', m.right));
+    match.append(E('b', '', m.left), m.score ? E('span', 'sched-score', m.score.join(' ∶ ')) : E('span', '', 'vs'), E('b', '', m.right));
     const foot = E('div', 'sched-foot');
     foot.append(E('span', '', m.date));
     const a = document.createElement('a');
@@ -257,14 +202,12 @@ function renderSample(container, items) {
   }
 }
 
-async function renderSport(node,sport,predict){
+function renderSport(node,sport,predict,board){
  const football=sport==='football',league=football?'英超':'NBA';
  const note=E('p','event-empty','正在读取 '+league+' 赛程…');
- node.append(note);
+ node.replaceChildren(note);
  try{
-  const res=await fetch('/arena-schedule',{signal:AbortSignal.timeout(9000)});
-  if(!res.ok)throw Error();
-  const {games,unavailable,partial=[]}=await res.json();
+  const {games,unavailable,partial=[]}=board;
   const order={live:0,pre:1,end:2};
   const list=games.filter(g=>g.sport===sport).sort((a,b)=>order[a.phase]-order[b.phase]||
     (a.phase==='end'?-1:1)*(Date.parse(a.start)-Date.parse(b.start)));
@@ -272,7 +215,7 @@ async function renderSport(node,sport,predict){
   if(!list.length){note.textContent=league+' 近一周暂无赛程';return;}
   const first=list[0];
   note.textContent='ESPN · '+league+' · '+(first.stale?'缓存数据 · ':'')+
-    new Date(first.updated).toLocaleTimeString('zh-CN')+' 更新 · 比分可能延迟'+(partial.includes(league)?' · 部分日期不可用':'');
+    new Date(first.updated).toLocaleTimeString('zh-CN')+' 更新 · 每 20 秒同步'+(partial.includes(league)?' · 部分日期不可用':'');
   const grid=E('div','home-schedule-grid');
   node.append(grid);
   for(const g of list){
@@ -280,11 +223,11 @@ async function renderSport(node,sport,predict){
    const date=start.toLocaleDateString('zh-CN',{month:'numeric',day:'numeric'});
    const time=start.toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',hour12:false});
    const card=E('article','sched-card sport-card');
+   card.dataset.game=g.id;
    card.append(E('div','sched-event',date+' '+time+' · '+g.clock+(g.stale?' · 缓存':'')),
     E('b','',g.left+(g.phase==='pre'?' vs ':' '+g.a+' ∶ '+g.b+' ')+g.right));
    const open=E('button','',g.phase==='end'?'查看赛果':'预览与预测');
-   open.onclick=()=>preview({...g,event:league,cat:football?'足球':'篮球',cls:'sports',date,time,
-    status:g.phase==='end'?'final':g.phase,score:g.phase==='pre'?null:[g.a,g.b],platform:'ESPN'});
+   open.onclick=()=>preview(asFixture(g));
    card.append(open);
    if(g.phase!=='end'&&!g.stale&&document.getElementById('home').hidden){
     const ask=E('button','','阿橙分析');
@@ -307,7 +250,22 @@ export async function initStats(container,predict) {
   container.append(tabs, content);
 
   let active = CATEGORIES[0].key;
-  const cache = {};
+  let board;
+  observeScores(value=>{
+    board=value;
+    const area=content.querySelector('.sport-schedule');
+    if(!area||container.closest('[hidden]'))return;
+    const focused=document.activeElement;
+    const id=focused?.closest('.sport-card')?.dataset.game;
+    const panel=container.closest('aside'),scroll=panel.scrollTop;
+    renderSport(area,active,predict,board);
+    if(id){
+      const card=[...area.querySelectorAll('.sport-card')].find(c=>c.dataset.game===id);
+      const btn=[...card?.querySelectorAll('button')||[]].find(b=>b.textContent===focused.textContent);
+      btn?.focus({preventScroll:true});
+    }
+    panel.scrollTop=scroll;
+  });
   let renderSeq = 0;
 
   function renderTabs() {
@@ -331,13 +289,15 @@ export async function initStats(container,predict) {
     if(['football','basketball'].includes(key)){
       const area=E('div','sport-schedule');
       content.append(area);
-      return renderSport(area,key,predict);
+      if(board)renderSport(area,key,predict,board);
+      else area.textContent='正在同步赛程…';
+      return refreshScores();
     }
 
     // 赛果与数据：同步渲染，不等待网络
     const sample = SAMPLE[key] || [];
     if (sample.length) {
-      content.append(E('h4', 'event-sec-title', '赛果与数据'));
+      content.append(E('h4', 'event-sec-title', '历史赛果与数据'));
       const box = E('div', '');
       content.append(box);
       renderSample(box, sample);
@@ -350,20 +310,33 @@ export async function initStats(container,predict) {
       sched.append(E('p', 'event-empty', '正在加载实时赛程…'));
       content.prepend(head, sched);
 
-      let items = cache[key];
-      if (!items) {
-        items = cat.lp ? await fetchLpSchedule(cat.lp, cat.name, cat.key) : await fetchSportsSchedule();
-        cache[key] = items;
-      }
-      if (seq === renderSeq) renderSchedule(sched, items);   // 仍是最新渲染才更新界面
+      await refreshOther(cat,sched,seq);
     }
   }
-
-  const visibleSport=()=>['football','basketball'].includes(active)&&
-    !document.hidden&&!container.closest('[hidden]')&&!document.querySelector('dialog[open]');
-  const refresh=()=>{if(visibleSport())void renderContent();};
+  async function refreshOther(cat,sched,seq){
+    const fresh=await refreshListings(cat.key);
+    if(!fresh&&!listingsFor(cat.key).length)await refreshListings('broadcasts');
+    if(seq!==renderSeq||!sched.isConnected)return;
+    const items=listingsFor(cat.key).slice(0,6);
+    const programmes=listingsFor('broadcasts').filter(g=>g.cls===cat.key).map(g=>({
+      ...g,date:g.date+' · '+g.source,
+      link:g.broadcast.roomId?'https://www.huya.com/'+g.broadcast.roomId:
+        'https://tv.cctv.com/live/'+g.broadcast.channel+'/'
+    }));
+    renderSchedule(sched,items.length?items:programmes);
+    sched.previousElementSibling.textContent=fresh?'近期赛程 · '+new Date().toLocaleTimeString('zh-CN')+' 更新':
+      items.length?'近期赛程 · 暂未更新，显示上次数据':programmes.length?'近期赛程 · 直播预告':'近期赛程 · 暂无实时数据';
+  }
+  function refresh(){
+    if(document.hidden||container.closest('[hidden]'))return;
+    if(content.querySelector('.sport-schedule')){void refreshScores();return;}
+    const sched=content.querySelector('.home-schedule-grid');
+    if(sched)void refreshOther(CATEGORIES.find(c=>c.key===active),sched,++renderSeq);
+  }
   new MutationObserver(refresh).observe(container.closest('aside'),{attributes:true,attributeFilter:['hidden']});
-  setInterval(refresh,60000);
+  document.addEventListener('visibilitychange',()=>{if(!content.querySelector('.sport-schedule'))refresh()});
+  window.addEventListener('online',()=>{if(!content.querySelector('.sport-schedule'))refresh()});
+  setInterval(()=>{if(!content.querySelector('.sport-schedule'))refresh()},60000);
   renderTabs();
   await renderContent();
 }

@@ -43,6 +43,9 @@ export function initCompanion(){
     if(page==='chat')log.scrollTop=log.scrollHeight;
   }
   for(const button of panel.querySelectorAll('[data-page]'))button.onclick=()=>showPage(button.dataset.page);
+  function scoreState(g){
+    return {a:g.a,b:g.b,minute:Math.min(formats[g.sport].duration,Math.max(0,Math.floor((g.seconds||0)/60))),synced:true};
+  }
   function selectMatch(match,format=formatOf(match)){
     if(!items.includes(match)){showPage('picks');return;}
     showPage('chat');
@@ -58,7 +61,10 @@ export function initCompanion(){
       panel.classList.add('ac-discussing');
       log.replaceChildren();
     }else{
-      reset(fresh(format,match.left.slice(0,24),match.right.slice(0,24)),match);
+      const next=fresh(format,match.left.slice(0,24),match.right.slice(0,24));
+      if(match.source==='ESPN'&&!match.stale)Object.assign(next,scoreState(match));
+      reset(next,match);
+      if(next.synced)linked={...match,session:'schedule:'+match.id};
     }
     say(describe(match)+'\n'+angle(match));
   }
@@ -392,8 +398,9 @@ export function initCompanion(){
       showPage('chat');
       if(game){
        const next=fresh(game.sport,game.left,game.right);
-       Object.assign(next,{a:game.a,b:game.b,minute:Math.min(formats[game.sport].duration,Math.floor(game.seconds/60))});
+       Object.assign(next,scoreState(game));
        reset(next);
+       linked={...game,session:'schedule:'+game.id};
       }
       if(discussing()){say(angle(selected));return;}
       say(snapshot(state)+'\n'+outlook(state)+'\n'+watchPoint(state));
@@ -414,6 +421,18 @@ export function initCompanion(){
         if(commentary!==active||!reply||!reply.includes('阿橙')||!reply.includes('阿蓝')||/主场|客场/.test(reply))return;
         return reply.slice(0,96);
       }catch{}finally{clearTimeout(timer);if(commentary===active)commentary=null;}
+    },
+    scoreboard(games){
+      if(!state||!linked?.session?.startsWith?.('schedule:'))return;
+      const game=games.find(g=>g.id===linked.id);
+      if(!game||game.stale)return;
+      const next={...state,...scoreState(game)};
+      linked={...game,session:linked.session};
+      if(!validScore(next)||(next.a===state.a&&next.b===state.b&&next.minute===state.minute))return;
+      const old=state;
+      state=next;
+      render();
+      const result=settle(old);if(result)say(result);
     },
     sync(m){
       if(!state)return;

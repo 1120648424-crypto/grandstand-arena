@@ -74,6 +74,7 @@ def test_shop_and_private_gaze(page):
 
 def test_preview_and_prediction(page):
     page.set_viewport_size({'width':360,'height':720})
+    page.route('**/arena-schedule',lambda r:r.fulfill(json={'games':[],'unavailable':[]}))
     page.route('**/arena-broadcasts',lambda r:r.fulfill(json={'games':[]}))
     page.route('**/www.thesportsdb.com/**',lambda r:r.fulfill(json={'events':[
         dict(strSport='Basketball',strLeague='东区联赛',strHomeTeam='星河队',strAwayTeam='野狼队'),

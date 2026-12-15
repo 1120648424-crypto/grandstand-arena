@@ -33,6 +33,7 @@ def test_record_preview_cancel_and_send():
             return p
         a,b,c=enter('NOTES01',746),enter('NOTES01',320),enter('NOTES02',900)
         expect(a.locator('#stage')).to_have_attribute('data-visible-players','1')
+        b.click('#watchNow')
         a.keyboard.press('t')
         expect(a.locator('#msg')).to_be_focused()
         a.keyboard.type('mzxc')
@@ -40,6 +41,7 @@ def test_record_preview_cancel_and_send():
         a.keyboard.press('Escape')
         a.keyboard.press('z')
         expect(b.locator('#messages')).to_contain_text('kskbl')
+        expect(b.locator('#danmuLayer .danmu')).to_be_visible()
         a.keyboard.press('m')
         expect(a.locator('#stopNote')).to_be_visible()
         a.keyboard.press('Escape')
@@ -51,11 +53,17 @@ def test_record_preview_cancel_and_send():
         expect(a.locator('#notePreview')).to_be_visible()
         a.wait_for_function("mic.readyState==='ended'")
         a.locator('#notePreview').evaluate('audio=>audio.play()')
-        expect(b.locator('#messages .note-play')).to_have_count(0)
+        expect(b.locator('#messages .note-play')).to_have_count(1)
         a.click('#submitNote')
-        expect(a.locator('#messages .note-play')).to_have_count(1)
+        expect(a.locator('#messages .note-play')).to_have_count(2)
         expect(b.locator('#noteAlert')).to_contain_text('发来语音')
-        assert b.evaluate('!window.received')
+        b.wait_for_function('window.received?.currentTime>0')
+        assert b.evaluate('''async()=>{
+          const track=window.received;
+          const buffer=await (await fetch(track.src)).arrayBuffer();
+          const pcm=await new OfflineAudioContext(1,1,16000).decodeAudioData(buffer);
+          return !track.muted && track.volume>0 && pcm.getChannelData(0).some(v=>Math.abs(v)>.001);
+        }''')
         b.click('#noteAlert')
         b.wait_for_function('window.received?.currentTime>0')
         expect(c.locator('#messages')).to_be_empty()
@@ -68,7 +76,7 @@ def test_record_preview_cancel_and_send():
         a.click('#recordVoice')
         expect(a.locator('#noteStatus')).to_contain_text('请允许麦克风')
         a.click('#discardNote')
-        expect(b.locator('#messages .note-play')).to_have_count(1)
+        expect(b.locator('#messages .note-play')).to_have_count(2)
         browser.close()
         assert not errors,errors
 

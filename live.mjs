@@ -55,19 +55,26 @@ async function read(sport,date='',ttl=20000){
 export async function liveBoard(week=false){
   const today=Date.now();
   const day=n=>new Date(today+n*86400000).toISOString().slice(0,10).replaceAll('-','');
-  const dates=week?[-1,0,1,2,3,4,5,6]:[0];
+  const dates=week?[-1,0,1,2,3,4,5,6]:[];
   if(week)for(const [key,record] of cache){
     if(!record.pending&&today-record.checked>86400000)cache.delete(key);
   }
   const unavailable=[],partial=[];
   const boards=await Promise.all(Object.keys(feeds).map(async sport=>{
-    const records=await Promise.all(dates.map(n=>week?read(sport,day(n),n<=1?60000:900000):read(sport)));
+    // Fetch in parallel so a slow date feed cannot block the room's live
+    // scoreboard. Prefer the live board when both cover the same phase.
+    const records=await Promise.all([
+      ...dates.map(n=>read(sport,day(n),n<=1?18000:900000)),
+      read(sport)
+    ]);
     if(records.every(r=>r.stale))unavailable.push(feeds[sport][1]);
     else if(records.some(r=>r.stale))partial.push(feeds[sport][1]);
+    const phase={pre:0,live:1,end:2};
     const unique=new Map();
     for(const r of records)for(const m of r.items){
-      if(!unique.has(m.id)||r.updated>unique.get(m.id).updated)
-       unique.set(m.id,{...m,updated:r.updated,stale:r.stale});
+      const old=unique.get(m.id);
+      if(old&&(old.stale!==r.stale?r.stale:phase[old.phase]>phase[m.phase]))continue;
+      unique.set(m.id,{...m,updated:r.updated,stale:r.stale});
     }
     return [...unique.values()];
   }));

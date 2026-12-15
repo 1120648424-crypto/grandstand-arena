@@ -549,7 +549,12 @@ export function initScene(stage,screenElement){
    setThirdPerson(value){self.set(value);renderDirty=true;},
    thirdPerson(){return self.active()&&!cinemaMode;},
    interact(kind,a,b){if(!cinemaMode&&!gameView){duo.play(kind,a,b);renderDirty=true;}},
-   syncPlayers(...args){roster=args[0];selfId=args[1];self.appearance(roster.find(p=>p.id===selfId)?.appearance);roomPlayers.sync(...args,activeTheme);renderDirty=true},
+   syncPlayers(...args){
+     roster=args[0];
+     selfId=args[1];
+     const ratio=Math.min(devicePixelRatio,roster.length>=6?1:roster.length>=4?1.25:1.6);
+     if(gl.getPixelRatio()!==ratio)gl.setPixelRatio(ratio);
+     self.appearance(roster.find(p=>p.id===selfId)?.appearance);roomPlayers.sync(...args,activeTheme);renderDirty=true},
    movePlayer(...args){roomPlayers.move(...args);renderDirty=true},
    react(type, id, local = false, onExhale) {
      renderDirty=true;

@@ -22,7 +22,19 @@ export function initVenueControls({arena, onSeated, getAppearance, receive, clea
   let joinedId;
   let inspectedSeat;
   let selectedSeat;
-  let lastPosition;
+  let lastPosition, moving;
+  // At most one routine movement request in flight per session. On the
+  // next tick sample the latest pose, never replay a backlog of old steps.
+  async function publishMove(position,fields){
+    const id=room.selfId;
+    moving=id;
+    lastPosition=position;
+    const result=await client.action('move',fields);
+    if(moving===id){
+      moving=null;
+      if(result!==204&&lastPosition===position)lastPosition=null;
+    }
+  }
   let appearanceTimer;
   let nearbySeat;
   let seatNotice;
@@ -150,14 +162,15 @@ export function initVenueControls({arena, onSeated, getAppearance, receive, clea
     const summary = {joined: counts, local: '本地预览', full: '房间已满', connecting: '正在连接房间'}[room.status];
     if(el('presence').textContent!==summary)el('presence').textContent=summary;
     if(el('seatMapRoom').textContent!==summary)el('seatMapRoom').textContent=summary;
-    el('retryRoom').hidden = room.status !== 'full';
+    el('retryRoom').hidden = !['full','local'].includes(room.status);
+    el('chatStatus').textContent=room.status==='joined'?'':room.status==='local'?'本地预览只同步同一浏览器的标签页，跨设备请使用联机服务。':summary;
     refreshSeatMap();
     hub.room(next);
     syncControls();
   }
 
   const client = createVenueRoom({update, receive(type, data) {
-    if(type==='voiceNote'){receive('chat',data,data.id===room.selfId);return;}
+    if(type==='chat'||type==='voiceNote'){receive('chat',data,data.id===room.selfId);return;}
     if(type==='fan'){hub.receive(data);return;}
     if(type==='game'){miniGame.receive(data);return;}
     if (type === 'move') {
@@ -290,10 +303,9 @@ export function initVenueControls({arena, onSeated, getAppearance, receive, clea
       // Orbiting the third-person camera should not spin the remote avatar.
       const heading=view.bodyYaw??yaw;
       const position = [x, z, heading].map(value => value.toFixed(3)).join(',');
-      if (position !== lastPosition) {
-        lastPosition = position;
+      if (position !== lastPosition&&moving!==room.selfId) {
         hub.locate({x,z,yaw});
-        void client.action('move', {x, z, yaw:heading});
+        void publishMove(position,{x,z,yaw:heading});
       }
     }
   }
@@ -362,7 +374,21 @@ export function initVenueControls({arena, onSeated, getAppearance, receive, clea
   el('presence').textContent='请选择观赛厅';
   setInterval(() => { if (room&&!document.hidden&&!document.body.classList.contains('watch-focus')) syncControls(); }, 100);
   return {
-    sendVoice:(blob,label)=>client.action('voiceNote',{blob,label}),
+    async sendVoice(blob,label){
+      if(room?.status!=='local')return client.action('voiceNote',{blob,label});
+      const local=channel;
+      if(!local)return 503;
+      const audio=await new Promise(resolve=>{
+        const reader=new FileReader();
+        reader.onloadend=()=>resolve(reader.result);
+        reader.readAsDataURL(blob);
+      });
+      if(local!==channel||!audio)return 503;
+      const data={name:'本地观众',audio,message:label||'语音消息'};
+      local.postMessage({kind:'chat',data,theme:room.theme,capacity:room.capacity});
+      receive('chat',data,true);
+      return 204;
+    },
     autoSeat,play:miniGame.open,fan:data=>client.action('fan',data),
     leave(){
       hub.leave();
@@ -401,9 +427,18 @@ export function initVenueControls({arena, onSeated, getAppearance, receive, clea
     },
     send(kind, data) {
       if (room?.status !== 'joined' && room?.status !== 'local') return false;
-      receive(kind, {...data, id: room.selfId}, true);
+      // Show online messages only once the room stream confirms delivery.
+      if(kind!=='chat'||room.status==='local')receive(kind, {...data, id: room.selfId}, true);
       if (room.status === 'local') channel?.postMessage({kind, data, theme: room.theme, capacity: room.capacity});
-      else void client.action(kind, data);
+      else {
+        const id=room.selfId;
+        void client.action(kind,data).then(code=>{
+          if(kind==='chat'&&room?.selfId===id){
+            el('chatStatus').textContent=code===204?'':'弹幕未送达，请检查连接后重发。';
+            if(code!==204&&!el('msg').value)el('msg').value=data.message;
+          }
+        });
+      }
       return true;
     },
   };

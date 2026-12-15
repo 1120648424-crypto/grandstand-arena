@@ -1,3 +1,4 @@
+import {batchSpectators} from './render-batching.js';
 import * as T from './vendor/three.js';
 import {angleBetween} from './view-motion.mjs';
 import {setSupporterAction, supporter,advanceGait} from './supporter.js';
@@ -5,6 +6,7 @@ import {roomForCapacity, walkwayHeight, movePlayer, isWalkable, chair} from './v
 
 export function createVenuePlayers(world, stage, roomGroups) {
   const players = new Map();
+  const clearBatches=batchSpectators(world,players);
   let theme;
   const fighting=new Set();
 
@@ -85,6 +87,7 @@ export function createVenuePlayers(world, stage, roomGroups) {
         player.appearanceKey=appearanceKey;
         player.model.userData.setAppearance({...member.appearance,jerseyColor:member.appearance.jerseyColor ?? member.appearance.jersey});
       }
+      player.dirty=true;
       player.seat = member.seated ? room.seats.find(seat => seat.label === member.seatId) : undefined;
       place(player, member.position);
     }
@@ -95,6 +98,7 @@ export function createVenuePlayers(world, stage, roomGroups) {
       player.model.traverse(object => object.material?.dispose());
       players.delete(id);
     }
+    if(!players.size)clearBatches();
     updateVisibleCount();
   }
 
@@ -139,6 +143,11 @@ export function createVenuePlayers(world, stage, roomGroups) {
       // Spawn to either side of the line of sight. Never bind an offset to
       // the camera after that, so turning around won't drag the other player.
       const c=Math.cos(yaw),s=Math.sin(yaw);
+      if(player.lastX===p.x&&player.lastZ===p.z&&!blocker(p.x+offset.x,p.z+offset.z)&&!player.adjusting){
+        model.position.copy(p).add(offset);
+        model.position.y=walkwayHeight(model.position.z,seats);
+        return;
+      }
       if(fits(offset))goal.copy(offset);
       else {
         let best=Infinity;
@@ -174,6 +183,7 @@ export function createVenuePlayers(world, stage, roomGroups) {
     }
     if(!player.rendered||candidate.distanceToSquared(goal)<.00001||!fits(candidate))offset.copy(goal);
     else offset.copy(candidate);
+    player.lastX=p.x;player.lastZ=p.z;
     player.adjusting=!offset.equals(goal);
     model.position.copy(p).add(offset);
     model.position.y=walkwayHeight(model.position.z,seats);
@@ -190,9 +200,12 @@ export function createVenuePlayers(world, stage, roomGroups) {
       if(!player.placed)continue;
       const pos=player.logical;
       const beforeX=pos.x,beforeZ=pos.z;
+      const moving=player.motion||player.model.userData.gait?.weight;
+      const animate=player.dirty||moving||now<player.actionUntil;
+      player.dirty=Boolean(moving||now<player.actionUntil);
       if(player.seat){
         advanceGait(player.model,0,dt);
-        player.model.userData.animate(now);
+        if(animate)player.model.userData.animate(now);
         const standing=player.model.userData.standing;
         pos.copy(player.target);
         pos.z-=.315*standing;
@@ -209,7 +222,7 @@ export function createVenuePlayers(world, stage, roomGroups) {
         const turn=angleBetween(player.model.rotation.y,heading);
         player.model.rotation.y+=turn*(1-Math.exp(-dt*14));
         player.turning=Math.abs(turn)>.002;
-        player.model.userData.animate(now);
+        if(animate)player.model.userData.animate(now);
       }
       const onCourt=playing && pos.z<player.room.seats[0].z-.65;
       const visible=!onCourt&&!fighting.has(id);

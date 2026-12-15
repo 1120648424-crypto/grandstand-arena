@@ -3,17 +3,18 @@ const slots=[{name:'我 Chovy',start:7,end:9},{name:'Niceee！',start:0,end:3}];
 const storageKey=name=>'arena.clip.'+name;
 
 // Decode locally and keep only a short mono PCM excerpt. The video never leaves this device.
-async function excerpt(file,{start,end}){
+async function excerpt(file,{start=0,end}={},rate=24000){
   if(file.size>80*1024*1024)throw Error('文件过大，请选 80 MB 以内的短片。');
-  const rate=24000;
+
   const context=new OfflineAudioContext(1,1,rate);
   const source=await context.decodeAudioData(await file.arrayBuffer());
+  end??=Math.min(15,source.duration);
   const length=end-start;
   if(source.duration<end-.05){
     if(Math.abs(source.duration-length)<.1)start=0;
     else throw Error('时长不足，请选原视频或已剪好的 '+length+' 秒音频。');
   }
-  const frames=rate*length;
+  const frames=Math.round(rate*length);
   const bytes=new ArrayBuffer(44+frames*2),view=new DataView(bytes);
   const tag=(i,t)=>[...t].forEach((s,n)=>view.setUint8(i+n,s.charCodeAt(0)));
   const u32=(i,n)=>view.setUint32(i,n,true);
@@ -94,6 +95,7 @@ export function voiceNotes(send,player,onClips){
     release();
   }
   async function record(){
+    stopPlayback();
     reset();
     const token=generation;
     el('clipImport').hidden=true;
@@ -113,12 +115,17 @@ export function voiceNotes(send,player,onClips){
       const chunks=[];
       capture.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
       capture.onerror=()=>{if(token===generation){reset();redo.hidden=false;status.textContent='录音中断，请重试。'}};
-      capture.onstop=()=>{
+      capture.onstop=async()=>{
         if(token!==generation)return;
         release();
+        let audio=new Blob(chunks,{type:mimeType.split(';')[0]});
+        // One playable format for phones and desktops, including browsers
+        // that can record WebM but cannot play the sender's MP4 (or vice versa).
+        try{audio=await excerpt(audio,{},8000)}catch{/* keep the native recording */}
+        if(token!==generation)return;
         redo.hidden=false;
         status.textContent='可以先试听，确认后发给同房观众。';
-        review(new Blob(chunks,{type:mimeType.split(';')[0]}));
+        review(audio);
       };
       capture.start(250);
       const start=performance.now();
@@ -152,20 +159,46 @@ export function voiceNotes(send,player,onClips){
     activeButton?.setAttribute('aria-pressed','false');
     activeButton=null;
   }
-  function playVoice(button,audio){
-    if(player.muted||!player.volume)return notify('已静音，点此调整语音音量',()=>el('danmuSettings').click());
-    if(button===activeButton&&!player.paused){player.pause();return}
-    activeButton?.setAttribute('aria-pressed','false');
+  const queue=[];
+  function stopPlayback(){
+    queue.length=0;
+    clearPlayback();
+    player.pause();
+  }
+  function playVoice(button,audio,automatic=false){
+    if(player.muted||!player.volume){
+      if(automatic)return;
+      el('chatSound').click();
+    }
+    if(!automatic){
+      const pause=button===activeButton&&!player.paused;
+      stopPlayback();
+      if(pause)return;
+    }else if(activeButton){
+      if(queue.length<6)queue.push([button,audio]);
+      return;
+    }
     activeButton=button;
     player.src=audio;
-    button.setAttribute('aria-pressed','true');
-    player.play().catch(e=>{
-      if(e.name!=='AbortError'){button.setAttribute('aria-pressed','false');notify('无法播放这条语音。')}
+    player.play().then(()=>{
+      if(button===activeButton)button.setAttribute('aria-pressed','true');
+    }).catch(e=>{
+      if(button!==activeButton||e.name==='AbortError')return;
+      clearPlayback();
+      if(e.name==='NotAllowedError'){
+        queue.length=0;
+        notify('▶ 点击收听语音',()=>button.click());
+      }else{
+        notify('这条语音无法播放，请让对方重发。');
+        next();
+      }
     });
   }
-  player.addEventListener('pause',()=>{
-    if(player.paused)clearPlayback()
-  });
+  function next(){
+    clearPlayback();
+    if(queue.length)playVoice(...queue.shift(),true);
+  }
+  player.addEventListener('ended',next);
   function slotChanged(){
     reset();
     const {start,end}=slots[select.selectedIndex];
@@ -228,31 +261,35 @@ export function voiceNotes(send,player,onClips){
   document.addEventListener('visibilitychange',()=>{if(document.hidden&&panel.open)close()});
   window.addEventListener('pagehide',close);
   return {
-    clips,clearPlayback,
+    clips,stopPlayback,dismissRecorder:close,
     async sendClip(name){
       const token=generation;
       const code=await send(clips.get(name),name);
       if(token===generation&&code!==204)notify(failure(code));
     },
     append(li,data,self,show){
-      if(!/^data:audio\/(ogg|webm|mp4|wav);base64,/.test(data.audio))return;
+      if(!data.audio.startsWith('./assets/voices/')&&!/^data:audio\/(ogg|webm|mp4|wav);base64,/.test(data.audio))return;
       const button=document.createElement('button');
       button.className='note-play';
       button.textContent=data.message;
       button.onclick=()=>playVoice(button,data.audio);
       li.append(button);
-      if(data.message!=='语音消息'){
-        if(show&&!player.muted&&player.volume)button.click();
-      }else if(!self&&show&&el('chatPanel').hidden){
-        notify('▶  '+data.name+' 发来语音',()=>button.click());
+      const note=data.message==='语音消息';
+      if(!show||self&&note)return;
+      if(note&&el('chatPanel').hidden){
+        notify('▶ '+data.name+' 发来语音 · 点此重播',()=>{
+          if(player.muted||!player.volume)el('chatSound').click();
+          stopPlayback();
+          button.click();
+        });
       }
+      if(!panel.open)playVoice(button,data.audio,true);
     },
     reset(){
       close();
       alert.hidden=true;
       alert.onclick=null;
-      activeButton=null;
-      player.pause();
+      stopPlayback();
       player.removeAttribute('src');
       player.load();
     }

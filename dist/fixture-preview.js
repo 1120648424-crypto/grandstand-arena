@@ -1,3 +1,4 @@
+import {observeScores,asFixture} from './schedule-sync.js';
 import {angle,formatOf} from './match-picks.mjs';
 import {percentages} from './forecast.mjs';
 
@@ -56,17 +57,30 @@ function scenario(match,key){
  }
  return {score,explanation};
 }
-export function preview(m,watch){
+let current;
+observeScores(({games})=>{
+ const dialog=el('fixturePreview');
+ if(!dialog?.open||!dialog.dataset.game)return;
+ const game=games.find(g=>g.id===dialog.dataset.game);
+ if(!game)return;
+ const {match,watch}=current;
+ if(game.a===match.a&&game.b===match.b&&game.phase===match.phase&&game.clock===match.clock&&!!game.stale===!!match.stale)return;
+ preview(asFixture(game),watch,true);
+});
+export function preview(m,watch,updating=false){
  const dialog=el('fixturePreview'),form=el('fixtureForm'),del=el('fixtureDelete');
  if(dialog.parentElement!==document.body)document.body.append(dialog);
  const a=el('predictionA'),b=el('predictionB');
+ current={match:m,watch};
+ if(m.source==='ESPN'&&m.id)dialog.dataset.game=m.id;
+ else delete dialog.dataset.game;
  const key='arena.pick.v1.'+JSON.stringify([m.cat,m.event,m.left,m.right,m.id||m.ts||m.day,m.time]);
  const sim=scenario(m,key);
  const ended=/^(ft|aet|ap|finished|match finished|final|after penalties|ended)$/i.test(m.status||'');
  const cancelled=/postponed|cancelled|canceled|abandoned/i.test(m.status||'');
  const closed=ended||cancelled;
  const status=cancelled?'赛程变更':ended?'已结束':m.score?'进行中':'赛事预览';
- text('fixtureMeta',[m.cat,status,m.example?'示例赛程':m.source||(m.cls==='sports'?'TheSportsDB':'Liquipedia')].join('  ·  '));
+ text('fixtureMeta',[m.cat,status,m.clock,m.stale?'缓存':null,m.example?'示例赛程':m.source||(m.cls==='sports'?'TheSportsDB':'Liquipedia')].filter(Boolean).join('  ·  '));
  text('fixtureTitle',m.event);
  text('fixtureA',m.left);text('fixtureB',m.right);
  text('fixtureVS',m.score?m.score.join(' ∶ '):'VS');
@@ -87,7 +101,8 @@ export function preview(m,watch){
  let saved;
  try{saved=JSON.parse(localStorage.getItem(key));}catch{}
  if(!Array.isArray(saved)||saved.length!==2||!saved.every(Number.isInteger))saved=null;
- set(saved||sim?.score);note(saved);
+ if(!updating)set(saved||sim?.score);
+ if(!updating||closed)note(saved);
  form.onsubmit=e=>{
   e.preventDefault();
   const pair=[a.valueAsNumber,b.valueAsNumber];
@@ -129,5 +144,5 @@ export function preview(m,watch){
   if(platform)el('publicPlatform').value=platform;
   el('publicRoomId').focus();el('publicRoomId').scrollIntoView({block:'center'});
  };
- dialog.showModal();dialog.scrollTop=0;
+ if(!updating){dialog.showModal();dialog.scrollTop=0;}
 }

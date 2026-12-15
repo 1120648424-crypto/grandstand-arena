@@ -1,5 +1,5 @@
 export function createVenueRoom({update, receive}) {
-  const availability = fetch(new URL('./arena-mode', import.meta.url))
+  const availability = ()=>fetch(new URL('./arena-mode', import.meta.url),{cache:'no-store'})
     .then(response => response.ok && response.headers.get('X-Venue-Rooms') === '1')
     .catch(() => false);
   let stream;
@@ -18,7 +18,7 @@ export function createVenueRoom({update, receive}) {
     session = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
     const selection = {theme, capacity, scope};
     publish('connecting', selection);
-    const available = await availability;
+    const available = await availability();
     if (attempt !== revision) return;
     if (!available) {
       publish('local', selection);
@@ -43,7 +43,7 @@ export function createVenueRoom({update, receive}) {
       connection.addEventListener(type, event => {
         if (attempt !== revision || state.status !== 'joined') return;
         const data = JSON.parse(event.data);
-        if(type==='voiceNote'||type==='game'||type==='fan'||data.id!==state.selfId)receive(type,data);
+        if(type==='chat'||type==='voiceNote'||type==='game'||type==='fan'||data.id!==state.selfId)receive(type,data);
       });
     }
   }

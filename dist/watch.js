@@ -3,6 +3,7 @@ export function initWatch({media,arena,onFocus}){
  const el=id=>document.getElementById(id),body=document.body;
  const bar=el('watchBar'),reveal=el('watchReveal');
  let timer,ownedFullscreen=false;
+ el("watchChat").onclick=()=>el("chatToggle").click();
  const active=()=>body.classList.contains('watch-focus');
  function wake(){
   if(!active())return;
@@ -38,6 +39,7 @@ export function initWatch({media,arena,onFocus}){
   if(!active())return;
   clearTimeout(timer);
   el('panel').hidden=true;
+  el('chatPanel').hidden=true;
   bar.hidden=reveal.hidden=true;
   body.classList.remove('watch-focus');
   if(ownedFullscreen&&document.fullscreenElement===document.documentElement)

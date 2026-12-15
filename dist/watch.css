@@ -40,7 +40,7 @@ body.watch-focus #stage { position:fixed;inset:0!important;z-index:48;background
 .watch-focus :is(.screen-viewport,.screen-camera,#screen) { width:100%!important;height:100%!important;
   transform:none!important;transform-style:flat!important;perspective:none!important }
 .watch-focus #screen { position:absolute!important;inset:0!important }
-.watch-focus #stage>canvas,.watch-focus #playBall,.watch-focus :is(.arena-header,.arena-footer,#seatCat,#fanLights,#fanToast,#effects,#fanScore,#gameHud,#walking,#roomCodeBar) { display:none!important }
+.watch-focus #stage>canvas,.watch-focus #playBall,.watch-focus :is(.arena-header,.arena-footer,#seatCat,#fanLights,#fanToast,#fanScore,#gameHud,#walking,#roomCodeBar) { display:none!important }
 #watchBar[hidden],#watchReveal[hidden],#watchBar [hidden],#sources [hidden] { display:none!important }
 #watchBar { position:fixed;z-index:51;top:0;left:0;width:100%;padding:calc(10px + env(safe-area-inset-top)) var(--gutter) 25px;display:flex;align-items:center;gap:9px;
  background:linear-gradient(#060911ea,#0609119e 62%,transparent);color:white;pointer-events:none;transition:opacity .2s,transform .2s }
@@ -138,3 +138,22 @@ aside#panel h2 #close { font-size:23px;line-height:1;padding:4px 8px }
 }
 #sources #sourceQuality { height:32px;max-width:100% }
 @media(max-width:750px){#watchQuality{display:none}}
+
+body.watch-focus #effects { display:block; inset:0; z-index:49; pointer-events:none }
+body.watch-focus #effects > :not(#danmuLayer) { display:none }
+body.watch-focus #chatPanel { z-index:55; top:60px; max-height:calc(100dvh - 70px) }
+body.watch-focus #noteAlert { z-index:52; bottom:68px }
+#chatPanel .chat-actions { display:flex; gap:6px; align-items:center }
+#chatPanel .chat-actions button { display:flex; align-items:center; justify-content:center; gap:4px; padding:7px 5px; flex:1; font-size:13px; white-space:nowrap }
+.chat-actions button[aria-pressed=true],#chatRecord { color:var(--mint); background:#183133 }
+#chatStatus:not(:empty) { margin-top:8px; color:#ffbf90; font-size:13px }
+#chatPanel #messages { margin:10px 0; max-height:min(35dvh,340px) }
+#chatPanel #msg { min-width:0 }
+#watchBar #watchChat { flex:none }
+@media(max-width:850px){ #watchBar #watchChat span { display:none } }
+@media(max-width:480px){
+ #watchBar { gap:3px; padding-inline:5px }
+ #watchBar :is(button,a) { padding:0 5px; font-size:12px; gap:3px }
+ #watchBar #watchStatus {display:none}
+ #watchBar #watchSource { flex:1; overflow:hidden }
+}

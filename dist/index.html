@@ -233,6 +233,7 @@
   <a id="watchOfficial" title="打开官方直播间" target="_blank" rel="noopener noreferrer" hidden>官网 ↗</a>
   <button id="watchRetry" data-icon="retry" aria-label="重新连接" title="重新连接" hidden><span>重载</span></button>
   <button data-drink data-icon="mug" aria-label="喝酒 · 1 积分"><span>1 分</span></button>
+  <button id="watchChat" data-icon="chat" aria-label="看台聊天" title="弹幕与语音" aria-controls="chatPanel"><span>聊天</span></button>
   <button id="watchFull" data-icon="expand" title="全屏" aria-label="全屏"><span>全屏</span></button>
 </nav>
 <button id="watchReveal" hidden aria-label="显示直播控制" title="显示直播控制"><i></i></button>
@@ -538,7 +539,7 @@
 
 <aside id="statsPanel" hidden><h2>赛事中心<button class="dismiss">关闭</button></h2><div id="stats"></div></aside>
 <aside id="panel" hidden><h2>直播源<button id="close" aria-label="关闭直播源">×</button></h2><div id="sources"></div></aside>
-<aside id="chatPanel" hidden><h2>看台聊天<button id="chatClose">关闭</button></h2><ol id="messages" aria-live="polite"></ol><form id="chatForm"><input id="msg" maxlength="120" required placeholder="输入自定义弹幕…" aria-label="自定义弹幕内容"><button>发送</button></form></aside>
+<aside id="chatPanel" hidden><h2>看台聊天<button id="chatClose">关闭</button></h2><div class="chat-actions"><button id="chatRecord" data-icon="mic">发语音</button><button id="chatDanmu">弹幕开</button><button id="chatSound">语音开</button></div><div id="chatStatus" role="status"></div><ol id="messages" aria-live="polite"></ol><form id="chatForm"><input id="msg" maxlength="120" required placeholder="输入自定义弹幕…" aria-label="自定义弹幕内容"><button>发送</button></form></aside>
 
 <aside id="gamesPanel" hidden>
  <h2>场馆小游戏<button class="dismiss">关闭</button></h2>

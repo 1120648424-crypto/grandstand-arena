@@ -105,12 +105,14 @@ def test_real_video_tracks_deliver_host_pixels_to_late_viewer(visit):
     pixels(b,0)
     c=visit('mode=guest&room=SYNC02')
     pixels(c,0)
+    d=visit('mode=guest&room=SYNC02')
+    pixels(d,0)
     host.evaluate("window.color='#10ee10'")
-    for p in [b,c]:
+    for p in [b,c,d]:
         pixels(p,1)
     menu(host,'settings')
     host.click('#endMirror')
-    for p in [b,c]:
+    for p in [b,c,d]:
         player(p,'111')
     assert host.evaluate('captured.readyState')=='ended'
 

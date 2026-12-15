@@ -136,6 +136,7 @@ def test_unavailable_fallback(page):
 
 
 def test_home_schedule_and_ask(page):
+    page.route('**/arena-schedule',lambda r:r.fulfill(json={'games':[],'unavailable':[]}))
     page.route('**/liquipedia.net/**',lambda route:route.abort())
     page.route('**/arena-broadcasts',lambda r:r.fulfill(json={'games':[]}))
     page.route('**/www.thesportsdb.com/**',lambda route:route.fulfill(json={'events':[

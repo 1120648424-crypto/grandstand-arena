@@ -69,7 +69,7 @@ export function spatialVoice(send,notice){
       peer.audio.play().catch(()=>{});
       peer.node=ctx.createMediaStreamSource(remote);
       peer.panner=ctx.createPanner();
-      Object.assign(peer.panner,{refDistance:2,rolloffFactor:.8,maxDistance:35});
+      Object.assign(peer.panner,{distanceModel:'linear',refDistance:2,rolloffFactor:.65,maxDistance:20});
       peer.node.connect(peer.panner).connect(ctx.destination);
       locate();
     };
@@ -103,5 +103,10 @@ export function spatialVoice(send,notice){
       drop(from.id);void negotiate(from.id,sdp);
     }else if(sdp.type==='answer')peers.get(from.id)?.pc.setRemoteDescription(sdp).catch(()=>drop(from.id));
   }
+  function resume(){
+    if(ctx?.state==='suspended'||ctx?.state==='interrupted')void ctx.resume().catch(()=>{});
+  }
+  document.addEventListener('pointerdown',resume,{passive:true});
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)resume()});
   return {stop,toggle,sync,signal,locate};
 }
