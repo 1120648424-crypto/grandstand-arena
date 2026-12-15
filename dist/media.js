@@ -105,11 +105,19 @@ export function initMedia(screen,controls){
  for(const [key,[name]] of Object.entries(services))select.add(new Option(name,key));
  let onVideo,onSourceChange,onCapture,publishSource;
  let role='local';
+ function readOnly(locked){
+  screen.inert=locked;
+  document.body.classList.toggle('guest-screen',locked);
+  if(locked&&screen.contains(document.activeElement))document.activeElement.blur();
+  for(const button of [el('watchSource'),el('sourceSwitch'),retryButton,...qualityMenus,jump])button.disabled=locked;
+  if(current?.node?.tagName==='VIDEO')current.node.controls=!locked;
+ }
  function policy(next,publish){
   publishSource=publish;
   if(next===role)return;
   role=next;
   const guest=role==='guest',host=role==='host';
+  readOnly(guest);
   form.hidden=guest;
   const castButton=el('castNow');
   castButton.hidden=guest;
@@ -286,7 +294,7 @@ export function initMedia(screen,controls){
   const tag=document.createElement('small'),title=document.createElement('strong'),info=document.createElement('p'),actions=document.createElement('div');
   tag.textContent='GRANDSTAND   /   LIVE';
   const tab=source&&tabOnly(source.kind);
-  title.textContent=source?.title||'选择直播源';
+  title.textContent=source?.title||(role==='guest'?'跟随房主':'选择直播源');
   if(tab&&role==='guest')message='等待房主投屏。';
   if(tab&&role==='host'&&supported)message='打开官方直播间播放，再点「投屏给好友」选择该标签页。';
   info.textContent=message||(tab?(supported?'先打开直播间播放，再选择该标签页投屏。':unsupported):'连接官方播放器，或投屏正在播放的直播标签页。');
@@ -297,7 +305,8 @@ export function initMedia(screen,controls){
   else actions.append(button('选择直播源',()=>el('settings').click()));
   if(supported&&role!=='guest')actions.append(button(role==='host'?'投屏给好友':'投屏到看台',cast));
   if(source&&!tab&&role!=='guest')actions.append(button('切换直播源',()=>el('settings').click()));
-  card.append(tag,title,info,actions);
+  card.append(tag,title,info);
+  if(role!=='guest')card.append(actions);
   show(session(source,card));state(loading?'正在连接':tab?'等待投屏':source?'连接失败':'未连接',info.textContent);
  }
  function framePlayer(source){
@@ -341,7 +350,7 @@ export function initMedia(screen,controls){
   else framePlayer(source);
  }
  function retry(){
-  if(current?.remote)return;
+  if(screen.inert||current?.remote)return;
   if(current?.stream){void cast();return;}
   if(current?.source)start(current.source);
  }
@@ -367,7 +376,7 @@ export function initMedia(screen,controls){
  };
  function newVideo(){
   const video=document.createElement('video');
-  video.className='media-live';video.controls=true;video.playsInline=true;
+  video.className='media-live';video.controls=role!=='guest';video.playsInline=true;
   video.preload='auto';
   return video;
  }
@@ -424,7 +433,15 @@ export function initMedia(screen,controls){
     video.muted=true;
     try{
      await video.play();
-     if(current===item)feedback('浏览器已静音起播，点播放器音量按钮可打开声音。');
+     if(current===item){
+      if(screen.inert){
+       const audio=document.createElement('button');
+       audio.id='guestAudio';audio.textContent='开启本机声音';
+       audio.onclick=()=>{video.muted=false;audio.remove();};
+       document.body.append(audio);
+       item.events.signal.addEventListener('abort',()=>audio.remove(),{once:true});
+      }else feedback('浏览器已静音起播，点播放器音量按钮可打开声音。');
+     }
      return;
     }catch{}
    }
@@ -574,7 +591,7 @@ export function initMedia(screen,controls){
   roomSource=null;fields('huya');slate();
  }
  reset();
- return {cast,retry,feedback,stop:reset,policy,remote,endRemote,endCast,
+ return {cast,retry,feedback,stop:reset,readOnly,policy,remote,endRemote,endCast,
   onCapture(fn){onCapture=fn;},
   waiting(){clear();slate(null,'房主已离开，等待房主重新连接。');},
   resumeRoom(){if(roomSource)start(roomSource);},

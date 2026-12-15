@@ -11,12 +11,13 @@ def viewer():
     with sync_playwright() as api:
         browser=api.chromium.launch(channel=os.getenv('PLAYWRIGHT_CHANNEL') or None)
         errors=[]
-        def enter(room='TESTDUO',width=900):
+        def enter(room='TESTDUO',width=900,public=False):
             p=browser.new_page(viewport={'width':width,'height':730})
             p.set_default_timeout(6500)
             p.on('pageerror',lambda error:errors.append(str(error)))
             p.route(re.compile(r'^https://'),lambda r:r.fulfill(content_type='text/html',body='<p>test player</p>'))
-            p.goto(URL+'/#mode=guest&room='+room,wait_until='domcontentloaded')
+            fragment='mode=public&platform=huya&roomId=' +room if public else 'mode=guest&room='+room
+            p.goto(URL+'/#'+fragment,wait_until='domcontentloaded')
             expect(p.locator('#presence')).to_contain_text('/ 6')
             return p
         yield enter
@@ -48,9 +49,10 @@ def test_moving_target_nickname_and_invitation(viewer):
     a.mouse.click(450,500)
     expect(a.locator('#spectatorName')).to_have_text('蓝色看台')
     expect(a.locator('#spectatorPanel')).not_to_contain_text('抽烟')
-    a.get_by_text('扔鸡蛋',exact=True).click()
-    expect(b.locator('#fanToast')).to_contain_text('扔了鸡蛋')
-    a.wait_for_timeout(1160)
+    a.click('#spectatorList [data-prop=egg]')
+    expect(a.locator('#tossReady')).to_be_visible()
+    expect(b.locator('#throwHits')).to_be_empty()
+    a.keyboard.press('Escape')
     a.mouse.click(450,500)
     a.locator('#spectatorList').get_by_text('碰杯').click()
     for p in [a,b]:
@@ -66,7 +68,7 @@ def test_moving_target_nickname_and_invitation(viewer):
     expect(c.locator('#stage')).not_to_have_attribute('data-activity','esports')
 
 def test_room_sharing_is_exclusive_and_released(viewer):
-    a,b=viewer('SHARE123'),viewer('SHARE123',375)
+    a,b=viewer('123884',public=True),viewer('123884',375,public=True)
     menu(a,'roomShare')
     a.fill('#sharedUrl','https://www.huya.com/660000')
     a.click('#linkForm button')
@@ -74,15 +76,16 @@ def test_room_sharing_is_exclusive_and_released(viewer):
     menu(b,'roomShare')
     expect(b.locator('#shareNote')).to_contain_text('www.huya.com')
     expect(b.locator('#linkForm')).to_be_hidden()
-    expect(b.locator('#screen iframe')).to_have_count(0)
+    expect(b.locator('#screen iframe')).to_have_attribute('src','https://liveshare.huya.com/iframe/123884')
     b.click('#followLink')
     expect(b.locator('#screen iframe')).to_have_attribute('src','https://liveshare.huya.com/iframe/660000')
-    late=viewer('SHARE123')
+    assert b.locator('#screen').evaluate('s=>s.inert')
+    late=viewer('123884',public=True)
     menu(late,'roomShare')
     expect(late.locator('#linkForm')).to_be_hidden()
     a.click('#exitArena')
     expect(late.locator('#linkForm')).to_be_visible()
-    expect(b.locator('#screen iframe')).to_have_count(0)
+    expect(b.locator('#screen iframe')).to_have_attribute('src','https://liveshare.huya.com/iframe/123884')
     late.fill('#sharedUrl','https://example.org/movie')
     late.click('#linkForm button')
     expect(late.locator('#openShared')).to_have_attribute('href','https://example.org/movie')
@@ -123,7 +126,7 @@ def test_sports_to_forecast(viewer):
     expect(p.locator('#acMinute')).to_have_value('67')
 
 def test_shared_movie_controls_and_release(viewer):
-    a,b=viewer('FILM1'),viewer('FILM1')
+    a,b=viewer('123881',public=True),viewer('123881',public=True)
     clip=a.evaluate("""async()=>{
         const c=document.createElement('canvas');c.width=180;c.height=120;
         const g=c.getContext('2d'),stream=c.captureStream(15);

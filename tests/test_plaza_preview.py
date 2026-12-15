@@ -50,7 +50,7 @@ def test_shop_and_private_gaze(page):
     expect(stage).to_have_attribute('data-cat-facing','screen')
     page.click('#fanToggle')
     page.click('[data-tab-f=me]')
-    expect(page.locator('#fShop .gear')).to_have_count(33)
+    expect(page.locator('#fShop .gear')).to_have_count(45)
     duck=page.locator('[data-item=duck]')
     duck.get_by_role('button',name='试穿头顶小黄鸭').click()
     expect(page.locator('#tryOn')).to_be_visible()

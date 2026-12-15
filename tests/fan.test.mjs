@@ -101,7 +101,8 @@ test('targeted gestures reach observers, cage invitations stay between the pair'
  room.members.set('c',c);
  for(const target of ['a','other'])assert.equal(await post(a,{kind:'gesture',value:'扔鸡蛋',target}),409);
  assert.equal(await post(a,{kind:'gesture',value:'抽烟',target:'b'}),400);
- assert.equal(await post(a,{kind:'gesture',value:'扔鸡蛋',target:'b'}),204);
+ assert.equal(await post(a,{kind:'gesture',value:'扔鸡蛋',target:'b'}),400);
+ assert.equal(await post(a,{kind:'gesture',value:'击掌',target:'b'}),204);
  assert.equal(c.log.at(-1).target.id,'b');
  assert.equal(await post(a,{kind:'cage',target:'b'}),204);
  const key=b.log.at(-1).key;
@@ -119,20 +120,42 @@ test('ESPN elapsed seconds use football seconds and five-minute NBA overtime',()
  assert.equal(unpack(event,'basketball').seconds,2895);
 });
 
-test('all four throws reach the chosen peer and spectators in the same room only',async()=>{
- for(const value of ['扔鸡蛋','扔菜叶','扔番茄','扔水瓶']){
-  const {room,post,a,b}=fixture(),observer=viewer('c'),outside=viewer('d');
-  room.members.set('c',observer);
-  assert.equal(await post(a,{kind:'gesture',target:outside.player.id,value}),409);
-  assert.equal(await post(a,{kind:'gesture',target:'a',value}),409);
-  assert.equal(await post(a,{kind:'gesture',target:'b',value,from:'c'}),204);
-  assert.equal(await post(a,{kind:'gesture',target:'b',value}),409);
-  assert.equal(await post(b,{kind:'gesture',target:'a',value}),204);
-  for(const person of [a,b,observer]){
-   assert.deepEqual(person.log.map(m=>[m.type,m.from.id,m.target.id,m.value]),
-    [['gesture','a','b',value],['gesture','b','a',value]]);
+test('throwing cannot specify a victim, spoof purchases or inject coordinates',async()=>{
+ const {room,post,a,b}=fixture();
+ room.capacity=6;room.seats=[];
+ a.player.position={x:0,z:3};
+ const aim={kind:'toss',zone:-2,item:'egg',yaw:Math.PI,pitch:.2,power:.4};
+ assert.equal(await post(a,{...aim,target:'b'}),400);
+ assert.equal(await post(a,{...aim,power:10}),400);
+ assert.equal(await post(a,{...aim,item:'duck'}),403);
+ assert.equal(await post(a,{...aim,x:99}),204);
+ assert.equal(await post(a,aim),409);
+ assert.equal(b.log.at(-1).path.x,0);
+ assert.equal(b.log.at(-1).target,undefined);
+});
+test('the same flight can hit, miss, or be intercepted after release',async t=>{
+ const {room,post,a,b}=fixture(),c=viewer('c');
+ room.capacity=6;room.seats=[];room.members.set('c',c);
+ let time=10000;
+ t.mock.method(Date,'now',()=>time);
+ let tick;
+ t.mock.method(globalThis,'setInterval',fn=>{tick=fn;return {unref(){}};});
+ t.mock.method(globalThis,'clearInterval',()=>{tick=null;});
+ for(const result of ['b',undefined,'c']){
+  a.player.position={x:0,z:6};
+  b.player.position={x:0,z:2};
+  c.player.position={x:3,z:3};
+  const aim={kind:'toss',item:'egg',zone:-2,yaw:Math.PI,pitch:.17,power:.45};
+  assert.equal(await post(a,aim),204);
+  time+=430;tick();
+  if(!result)b.player.position.x=1;
+  if(result==='c')c.player.position.x=0;
+  time+=1200;tick();
+  assert.equal(tick,null);
+  for(const p of [a,b,c]){
+   assert.equal(p.log.at(-1).type,'land');
+   assert.equal(p.log.at(-1).target?.id,result);
   }
-  assert.equal(outside.log.length,0);
  }
 });
 

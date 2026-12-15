@@ -25,7 +25,7 @@ def follow(page):
 
 
 def test_personal_channel_can_rejoin_in_one_click(viewer):
-    a,b=viewer('REJOIN01'),viewer('REJOIN01')
+    a,b=viewer('123882',public=True),viewer('123882',public=True)
     share(a)
     follow(b)
     tune(b,'123456')
@@ -33,7 +33,7 @@ def test_personal_channel_can_rejoin_in_one_click(viewer):
 
 
 def test_end_of_shared_view_restores_personal_channel(viewer):
-    a,b=viewer('RESTORE01'),viewer('RESTORE01')
+    a,b=viewer('123883',public=True),viewer('123883',public=True)
     tune(b,'123456')
     share(a)
     follow(b)

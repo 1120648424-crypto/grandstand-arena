@@ -1,5 +1,3 @@
-import {throwable} from './throwables.mjs';
-import {projectile} from './throw-effects.js';
 import * as T from './vendor/three.js';
 import {fabric,ellipsoid} from './avatar-body.js';
 
@@ -15,7 +13,7 @@ function mug(){
  ellipsoid(cup,glass,.1,.133,0,1,1,1,ring);
  return cup;
 }
-export function duoEffects(world,model,react,isSelf=()=>false){
+export function duoEffects(world,model,react){
  const events=new Set(),facing=new Map();
  // Temporary turns sit on top of the movement pose, without changing travel
  // direction or feeding last frame's gesture back into the locomotion solver.
@@ -30,20 +28,16 @@ export function duoEffects(world,model,react,isSelf=()=>false){
  }
  function play(kind,a,b){
   const root=new T.Group(),start=performance.now();
-  const prop=throwable(kind);
+
   for(const e of events){
-   if(e.shot)continue;
-   if(e.a===a||e.b===a||(!prop&&b!=null&&(e.a===b||e.b===b)))remove(e);
+
+   if(e.a===a||e.b===a||(b!=null&&(e.a===b||e.b===b)))remove(e);
   }
   const item={kind,a,b,start,root};
   if(kind==='喝酒'){
    react(a,'toast');
    item.solo=mug();
    root.add(item.solo);
-  }else if(prop){
-   react(a,'throw');
-   item.shot=projectile(root,prop);
-   root.name='throw-'+prop.id;
   }else{
    const action=kind==='碰杯'?'toast':kind==='击掌'?'high':'hug';
    react(a,action);react(b,action);
@@ -51,9 +45,9 @@ export function duoEffects(world,model,react,isSelf=()=>false){
   }
   world.add(root);events.add(item);
  }
- function animate(now,camera){
+ function animate(now){
   for(const e of events){
-   const ms=Math.max(0,now-e.start),t=ms/(e.shot?2350:duration),a=model(e.a),b=e.solo?null:model(e.b);
+   const ms=Math.max(0,now-e.start),t=ms/duration,a=model(e.a),b=e.solo?null:model(e.b);
    if(t>=1||!a||(!e.solo&&!b)){remove(e);continue;}
    if(e.solo){
     if(a.userData.action!=='toast'){remove(e);continue;}
@@ -65,19 +59,10 @@ export function duoEffects(world,model,react,isSelf=()=>false){
     }
     continue;
    }
-   if(e.shot){
-    e.shot(ms,a,b,camera,isSelf(e.a)&&!a.visible,()=>{
-     const state=b.userData;
-     if(!['toast','high','hug','smoke','throw'].includes(state.action))react(e.b,'nooo');
-    });
-    if(ms>940)continue;
-   }
    const face=(m,n)=>{
     if(facing.has(m))return;
     if(m.userData.onFloor&&m.position.distanceToSquared(n.position)>.01){
-     const blend=e.shot
-      ?T.MathUtils.smoothstep(ms,0,195)*(1-T.MathUtils.smoothstep(ms,410,930))
-      :T.MathUtils.smoothstep(t,0,.18)*(1-T.MathUtils.smoothstep(t,.68,.98));
+     const blend=T.MathUtils.smoothstep(t,0,.18)*(1-T.MathUtils.smoothstep(t,.68,.98));
      facing.set(m,m.rotation.y);
      const target=Math.atan2(n.position.x-m.position.x,n.position.z-m.position.z);
      const delta=target-m.rotation.y;
@@ -85,7 +70,7 @@ export function duoEffects(world,model,react,isSelf=()=>false){
     }
    };
    face(a,b);
-   if(e.shot)continue;
+
    face(b,a);
    // Reach for the same contact point only within arm's reach. Keep the
    // normal raised-hand gesture across aisles, without sliding either player.

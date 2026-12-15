@@ -1,3 +1,4 @@
+import {items} from './throwables.mjs';
 import {refreshments} from './refreshments.js';
 import {spectatorUI} from './spectator-ui.js';
 import {roomSharing} from './room-sharing.js';
@@ -21,7 +22,7 @@ function card(host,title,info,...buttons){
  node.append(...buttons);host.append(node);return node;
 }
 const sportLabel={football:'足球',basketball:'篮球',esports:'电竞'};
-const defaults={points:20,gear:[],tickets:[],pals:{},reminders:[],persona:'专业解说',auto:true,cat:true,duel:false,speak:false};
+const defaults={points:20,gear:[],props:[],tickets:[],pals:{},reminders:[],persona:'专业解说',auto:true,cat:true,duel:false,speak:false};
 const storage='arena.fan.v1';
 function load(){
  let saved;
@@ -64,18 +65,40 @@ export function initFanHub({arena,companion,controls,crowd,media,join,equip,stop
    const before=room.selfId;
    const result=await controls().fan(payload);
    if(before!==room?.selfId)return false;
-   if(result!==204&&payload.kind!=='tap')notify(result===403?'本场由发起人控制。':result===409?'当前状态已更新，请重试。':'请检查比分、时间或操作条件。');
+   if(payload.kind==='toss'&&result===409)notify('请稍等一下，站稳后再扔。');
+   else if(result!==204&&payload.kind!=='tap')notify(result===403?'本场由发起人控制。':result===409?'当前状态已更新，请重试。':'请检查比分、时间或操作条件。');
    return result===204;
  }
  const voice=spatialVoice(send,notify);
  const bar=refreshments({data,save,controls,arena,room:()=>room,stopSmoke});
- const spectators=spectatorUI({arena,controls,send,notify,effects,bar});
+ const positions=new Map();
+ const spectators=spectatorUI({arena,controls,send,notify,effects,bar,
+   area:()=>map?.area()||{zone:-2},owned:id=>data.props.includes(id),
+   shop(){filter='props';open('me');el('fStore').scrollIntoView({block:'start'});}
+ });
+ click('plazaWave',()=>map.celebrate('high'));
+ click('plazaThrow',()=>{
+  const tray=el('plazaTray');
+  tray.hidden=!tray.hidden;
+  if(!tray.hidden)tray.scrollIntoView({block:'nearest'});
+ });
+ function syncPlaza(){
+  map?.sync(room?.selfId,room?.players||[],positions);
+ }
+ function talkToCat(){
+  if(!data.cat)return;
+  arena?.catAction('high');
+  if(el('companionPanel').hidden)el('companionToggle').click();
+  el('companionPanel').querySelector('[data-page=chat]').click();
+  el('acInput').focus({preventScroll:true});
+ }
+ el('stage').addEventListener('orange-select',talkToCat);
  window.addEventListener('storage',event=>{
    if(event.key!==storage||!event.newValue)return;
    const saved=load();
    if(saved.token!==data.token)return;
-   Object.assign(data,{points:saved.points,cups:saved.cups,smokes:saved.smokes});
-   bar.update();
+   Object.assign(data,{gear:saved.gear,props:saved.props,points:saved.points,cups:saved.cups,smokes:saved.smokes});
+   bar.update();spectators.tray.refresh();if(room?.selfId)void profile();
  });
  const share=roomSharing(media,send,notify);
  function voiceStatus(){
@@ -87,7 +110,7 @@ export function initFanHub({arena,companion,controls,crowd,media,join,equip,stop
  }
  click('roomMic',()=>voice.toggle());
  click('roomPredict',()=>companion.predict());
- function profile(){return send({kind:'profile',token:data.token,pals:Object.keys(data.pals),name:data.name});}
+ function profile(){return send({kind:'profile',token:data.token,props:data.props,pals:Object.keys(data.pals),name:data.name});}
  function visit(page){
    tab=page;
    for(const b of el('fanNav').children){
@@ -99,7 +122,7 @@ export function initFanHub({arena,companion,controls,crowd,media,join,equip,stop
    if(page==='team')renderTeam();
    if(page==='me')renderMe();
    if(page==='social'){renderPeople();delete toggle.dataset.ping;}
-   if(page==='explore')ensureMap();
+   if(page==='explore'){spectators.tray.disarm();ensureMap();}
    el('tryOn').hidden=true;
    map?.visible(page==='explore'&&!panel.hidden);
  }
@@ -109,6 +132,7 @@ export function initFanHub({arena,companion,controls,crowd,media,join,equip,stop
        filter='charm';visit('me');
        el('fShop').querySelector('[data-item="'+id+'"] .try-gear').click();
      },(kind,n)=>{
+       if(kind==='cat')return talkToCat();
        if(kind==='drink')return bar.single(true);
        if(kind==='dress')el('teamToggle').click();
        else if(kind==='trophy'){
@@ -116,7 +140,9 @@ export function initFanHub({arena,companion,controls,crowd,media,join,equip,stop
          notify(title+' · 已收藏 '+data.tickets.length+' 张观赛纪念票');
          map.celebrate('cheer');
        }else el('fStation').querySelector('button')?.click();
-     });
+     },{send:pose=>room?.selfId&&controls().fan({kind:'plaza',...pose}),
+        cancel:()=>spectators.tray.disarm(),select:(id,point)=>spectators.choose(id,point)});
+     syncPlaza();
      locations.forEach((name,i)=>el('fDestinations').append(button(name,()=>station(i))));
    }
  }
@@ -130,7 +156,7 @@ export function initFanHub({arena,companion,controls,crowd,media,join,equip,stop
  click('acToFan',()=>open('match'));
  click('fanToAc',()=>el('companionToggle').click());
  click('fanScore',()=>open('match'));
- click('seatCat',()=>{comment('啪！这一掌接住啦！','high');});
+ click('seatCat',talkToCat);
  click('fDress',()=>el('teamToggle').click());
  click('fVisit',()=>station(nearIndex));
  click('fBack',()=>station(null));
@@ -219,7 +245,7 @@ export function initFanHub({arena,companion,controls,crowd,media,join,equip,stop
    if(me()&&followFrom&&room.players.some(p=>p.id===followFrom&&p.seatId)){
      const friend=followFrom;followFrom=null;controls().autoSeat(friend);
    }
-   voice.sync(room,people);
+   syncPlaza();voice.sync(room,people);
  }
  function leave(){
    clearTimeout(gazeTimer);focusCat(false);
@@ -228,12 +254,18 @@ export function initFanHub({arena,companion,controls,crowd,media,join,equip,stop
    clearInterval(roundTick);clearTimeout(toastTimer);
    panel.hidden=toggle.hidden=el('fanScore').hidden=el('fanToast').hidden=true;
    el('fanLights').replaceChildren();el('fRequests').replaceChildren();delete toggle.dataset.ping;
-   map?.visible(false);tab='match';
+   positions.clear();map?.visible(false);syncPlaza();tab='match';
    voiceStatus();companion.unlink();
  }
  function receive(msg){
    if(msg.type==='playback'){share.playback(msg);return;}
-   if(['gesture','cage','cageResult'].includes(msg.type)){spectators.receive(msg);return;}
+   if(msg.type==='plaza'){
+    if(msg.id===room?.selfId)return;
+    if(positions.has(msg.id)!==!!msg.pose)arena?.away(msg.id,!!msg.pose);
+    if(msg.pose)positions.set(msg.id,msg.pose);else positions.delete(msg.id);
+    syncPlaza();return;
+   }
+   if(['flight','land','gesture','cage','cageResult'].includes(msg.type)){spectators.receive(msg);return;}
    if(msg.type==='screenSignal'){share.signal(msg);return;}
    if(msg.type==='signal'){voice.signal(msg);return;}
    if(msg.type==='online'){online=msg.ids;renderPeople();return;}
@@ -245,6 +277,8 @@ export function initFanHub({arena,companion,controls,crowd,media,join,equip,stop
        if(p)player.name=p.name;
      }
      voiceStatus();
+     for(const id of positions.keys())if(!people.some(p=>p.id===id))positions.delete(id);
+     syncPlaza();
      spectators.update(room.selfId,people);
      share.sync(msg.share,room.selfId,people,msg.cast);
      voice.sync(room,people);
@@ -551,7 +585,7 @@ export function initFanHub({arena,companion,controls,crowd,media,join,equip,stop
    if(!friends.children.length)friends.append(line('p','双方确认后即可跨房间邀请。'));
  }
  let filter='all';
- const shopTabs={all:'全部',...slots,owned:'已拥有'};
+ const shopTabs={all:'全部',props:'投掷道具',...slots,owned:'已拥有'};
  for(const [key,label] of Object.entries(shopTabs)){
    const b=button(label,()=>{filter=key;el('tryOn').hidden=true;renderStore();el('fStore').scrollIntoView({block:'start'});});
    b.dataset.key=key;el('storeTabs').append(b);
@@ -598,6 +632,21 @@ export function initFanHub({arena,companion,controls,crowd,media,join,equip,stop
      buy.setAttribute('aria-pressed',String(active));
      row.append(buy,preview,line('strong',name));host.append(row);
    }
+   for(const item of items){
+     const owned=!item.cost||data.props.includes(item.id);
+     if(!['all','props'].includes(filter)&&!(filter==='owned'&&owned))continue;
+     const row=line('div','');row.className='gear';row.dataset.item='prop-'+item.id;
+     const buy=button(owned?'使用':item.cost+' 积分解锁',async()=>{
+       if(data.props.includes(item.id)||!item.cost){
+        panel.hidden=true;spectators.tray.arm(item);return;
+       }
+       if(data.points<item.cost){notify('积分不足，完赛和猜中比赛可以获得积分。');return;}
+       data.points-=item.cost;data.props.push(item.id);save();bar.update();
+       spectators.tray.refresh();renderStore();
+       await profile();notify(item.name+' 已永久解锁，之后投掷免费');
+     });
+     row.append(buy,line('span',item.icon),line('strong',item.name));host.append(row);
+   }
    if(!host.children.length)host.append(line('p','兑换后，装扮会收藏在这里。'));
  }
  click('fRemember',()=>{data.club=value('fClub');data.star=value('fStar');save();notify('已更新阿橙的记忆。');});
@@ -640,7 +689,7 @@ export function initFanHub({arena,companion,controls,crowd,media,join,equip,stop
    clearTimeout(toastTimer);el('fanToast').hidden=true;
    el('fanLights').replaceChildren();
  }
- return {bar,room:updateRoom,leave,receive,side,choose:spectators.choose,pauseInteractions,move({id,position}){
+ return {bar,toss:()=>spectators.tray.arm(items[0]),room:updateRoom,leave,receive,side,choose:spectators.choose,pauseInteractions,move({id,position}){
    const p=room?.players.find(p=>p.id===id);if(p)p.position=position;voice.locate();
  },locate(pos){const p=room?.players.find(p=>p.id===room.selfId);if(p)p.position=pos;voice.locate();}};
 }

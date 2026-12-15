@@ -1,4 +1,4 @@
-import {items,releaseMs} from './throwables.mjs';
+import {items} from './throwables.mjs';
 
 const el=id=>document.getElementById(id);
 function propButton(item,quick,select){
@@ -7,6 +7,7 @@ function propButton(item,quick,select){
  b.dataset.prop=item.id;
  const art=document.createElement('i');
  art.className='prop-icon '+item.id;
+ if(item.cost)art.textContent=item.icon;
  art.setAttribute('aria-hidden','true');
  const name=document.createElement('span');
  name.textContent=quick?item.value.slice(1):item.value;
@@ -15,66 +16,111 @@ function propButton(item,quick,select){
  return b;
 }
 
-export function throwTray({choose,act,others,notify}){
+export function throwTray({arena,area,send,notify,owned,shop}){
  const ready=el('tossReady'),feed=el('throwFeed'),hits=el('throwHits');
- let armed,timeout;
- const incoming=new Set();
+ let armed,hold,frame,view;
+ const stage=el('stage'),map=el('fMap');
  function disarm(){
-  clearTimeout(timeout);
-  armed=null;ready.hidden=true;
-  el('stage').classList.remove('aiming');
+  cancelAnimationFrame(frame);
+  view?.aim(null);
+  view=hold=armed=null;ready.hidden=true;
+  stage.classList.remove('aiming');
+  map.classList.remove('aiming');
  }
  function arm(item){
   disarm();
-  if(!others().length){choose();return;}
+  el('spectatorPanel').hidePopover();
+  el('reactionMenu').hidePopover();
+  el('plazaTray').hidden=true;
+  if(item.cost&&!owned(item.id)){shop();return;}
+  const place=area();
+  const inPlaza=place.zone!==-2;
+  if(!inPlaza){
+   el('fanPanel').hidden=true;
+   if(document.body.classList.contains('seat-cinema'))el('viewToggle').click();
+  }
+  view=inPlaza?place.throws:arena?.throws;
+  if(!view){notify('请先进入三维场馆');return;}
+  if(inPlaza){
+   map.scrollIntoView({block:'nearest'});
+   map.querySelector('canvas').focus({preventScroll:true});
+  }
   armed=item;
-  el('stage').classList.add('aiming');
+  (inPlaza?map:stage).classList.add('aiming');
   ready.hidden=false;
-  el('tossHint').textContent=item.value+' · 点场内人物';
-  timeout=setTimeout(()=>{
-   disarm();
-   if(el('spectatorPanel').matches(':popover-open'))choose();
-  },15000);
-  if(document.body.classList.contains('seat-cinema'))choose();
+  el('throwPower').value=0;
+  el('tossHint').textContent=item.name+' · 按住瞄准，松手扔';
  }
- el('pickFromRoom').onclick=()=>choose();
+ function draw(){
+  if(!hold)return;
+  const power=Math.min(1,(performance.now()-hold.time)/1150);
+  el('throwPower').value=power;
+  el('tossHint').textContent=armed.name+' · '+Math.round(power*100)+'% 力度';
+  view.aim(armed,hold.x,hold.y,power);
+  frame=requestAnimationFrame(draw);
+ }
+ for(const host of [stage,map]){
+  host.addEventListener('pointerdown',e=>{
+   if(!armed||!host.classList.contains('aiming')||e.button!==0||hold||e.target.closest('button,input,a,select'))return;
+   e.preventDefault();e.stopImmediatePropagation();
+   host.setPointerCapture(e.pointerId);
+   hold={id:e.pointerId,time:performance.now(),x:e.clientX,y:e.clientY};
+   draw();
+  },true);
+  host.addEventListener('pointermove',e=>{
+   if(e.pointerId!==hold?.id)return;
+   hold.x=e.clientX;hold.y=e.clientY;
+  });
+  host.addEventListener('pointerup',e=>{
+   if(e.pointerId!==hold?.id)return;
+   e.stopImmediatePropagation();
+   const item=armed.id,zone=area().zone;
+   const params=view.aim(armed,e.clientX,e.clientY,Math.min(1,(performance.now()-hold.time)/1150));
+   disarm();
+   if(params)void send({kind:'toss',item,zone,...params});
+  },true);
+  for(const event of ['pointercancel','lostpointercapture'])host.addEventListener(event,e=>{
+   if(e.pointerId===hold?.id)disarm();
+  });
+ }
  el('cancelToss').onclick=disarm;
  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&armed)disarm();});
- for(const item of items)el('throwTray').append(propButton(item,true,arm));
- function target(who){
-  if(!armed)return false;
-  const item=armed;
-  disarm();
-  if(who)act(who,item.value);
-  else notify('这位房友已离开');
-  return true;
+ window.addEventListener('blur',disarm);
+ function fill(tray,quick){
+  tray.replaceChildren();
+  for(const item of items){
+   const b=propButton(item,quick,arm);
+   if(item.cost&&!owned(item.id)){
+    b.classList.add('locked');b.lastChild.textContent=item.cost+' 积分';
+    b.title=item.name+' · 去商店解锁';
+    b.lastChild.title=b.title;
+   }
+   tray.append(b);
+  }
  }
- function row(who){
+ function refresh(){
+  for(const id of ['throwTray','plazaTray'])fill(el(id),true);
+ }
+ refresh();
+ function row(){
   const tray=document.createElement('div');
-  tray.className='prop-tray';
-  for(const item of items)tray.append(propButton(item,false,()=>act(who,item.value)));
-  return tray;
+  tray.className='prop-tray';fill(tray,true);return tray;
  }
- function observe(item,from,target){
-  if(document.hidden||document.body.matches('.watch-focus,.playing'))return;
+ function observe(text){
   const note=document.createElement('div');
-  note.textContent=from.name+'  →  '+target.name+' · '+item.value.slice(1);
+  note.textContent=text;
   feed.prepend(note);
-  if(feed.children.length>2)feed.lastChild.remove();
+  if(feed.children.length>3)feed.lastChild.remove();
   note.onanimationend=()=>note.remove();
  }
- function incomingHit(item,from,firstPerson){
-  const entry={id:from.id};
-  incoming.add(entry);
-  entry.timer=setTimeout(()=>{
-   incoming.delete(entry);
-   if(!firstPerson()||document.hidden||document.body.matches('.watch-focus,.playing')||
-      matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+ function incomingHit(item){
+   if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
    const mark=document.createElement('div');
    mark.className='throw-hit '+item.id;
    mark.dataset.hit=item.id;
    const core=document.createElement('i');
    core.className='prop-icon '+item.id;
+   if(item.cost)core.textContent=item.icon;
    mark.append(core);
    for(let i=0;i<12;i++){
     const bit=document.createElement('b');
@@ -87,14 +133,7 @@ export function throwTray({choose,act,others,notify}){
    if(hits.children.length>=3)hits.firstChild.remove();
    hits.append(mark);
    mark.onanimationcancel=mark.onanimationend=ev=>{if(ev.target===mark)mark.remove();};
-  },releaseMs+item.flight);
  }
- function sync(roster){
-  for(const entry of incoming){
-   if(!roster.some(p=>p.id===entry.id)){clearTimeout(entry.timer);incoming.delete(entry);}
-  }
-  if(!roster.length)disarm();
- }
- return {row,target,observe,incomingHit,disarm,sync,selected:()=>armed,
-  clear(){sync([]);feed.replaceChildren();hits.replaceChildren();}};
+ return {arm,row,refresh,observe,incomingHit,disarm,
+  clear(){disarm();feed.replaceChildren();hits.replaceChildren();}};
 }

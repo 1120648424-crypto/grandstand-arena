@@ -8,7 +8,7 @@ export function createVenuePlayers(world, stage, roomGroups) {
   const players = new Map();
   const clearBatches=batchSpectators(world,players);
   let theme;
-  const fighting=new Set();
+  const fighting=new Set(),awayIds=new Set();
 
   function updateVisibleCount() {
     stage.dataset.visiblePlayers = [...players.values()].filter(player => player.model.visible).length;
@@ -66,6 +66,7 @@ export function createVenuePlayers(world, stage, roomGroups) {
     const room = roomForCapacity(capacity);
     const group = roomGroups.get(capacity);
     const active = new Set();
+    for(const id of awayIds)if(!roster.some(p=>p.id===id))awayIds.delete(id);
     for (const member of roster) {
       if (member.id === selfId || !member.appearance) continue;
       active.add(member.id);
@@ -225,7 +226,7 @@ export function createVenuePlayers(world, stage, roomGroups) {
         if(animate)player.model.userData.animate(now);
       }
       const onCourt=playing && pos.z<player.room.seats[0].z-.65;
-      const visible=!onCourt&&!fighting.has(id);
+      const visible=!onCourt&&!fighting.has(id)&&!awayIds.has(id);
       if(player.seat||!visible)player.model.position.copy(pos);
       else {
         separate(player,dt,yaw);
@@ -268,5 +269,5 @@ export function createVenuePlayers(world, stage, roomGroups) {
     }
     return selected;
   }
-  return {pick,needsFrame, sync, move, animate, react, setFighters, model: id => players.get(id)?.model};
+  return {away(id,on){if(on)awayIds.add(id);else awayIds.delete(id);},pick,needsFrame, sync, move, animate, react, setFighters, model: id => players.get(id)?.model};
 }

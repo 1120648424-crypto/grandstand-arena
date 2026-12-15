@@ -16,14 +16,14 @@ export function roomSharing(media,send,notify){
  }
  function room(next){
   if(next.status!=='joined')return;
-  role=next.hostId===undefined?'local':next.hostId===next.selfId?'host':'guest';
+  role=next.hostId===next.selfId?'host':next.scope.startsWith('private:')?'guest':'local';
   media.policy(role,publish);
   if(role==='guest'){
    el('linkForm').hidden=true;
    box.open=true;
-   if(next.hostId===null&&!waiting)media.waiting();
+   if(next.hostId==null&&!waiting)media.waiting();
    if(next.hostId&&waiting)media.resumeRoom();
-   waiting=next.hostId===null;
+   waiting=next.hostId==null;
   }
   label();
  }
@@ -31,6 +31,7 @@ export function roomSharing(media,send,notify){
  media.onSourceChange(label);
  const own=()=>share&&self===share.owner;
  function label(){
+  media.readOnly(role==='guest'||(watching()&&!own()));
   follow.textContent=watching()?'退出跟看':'加入观看';
   el('roomShare').lastChild.textContent=role==='guest'?'跟随房主':share?(own()?'管理共享':'加入共享'):'房间共享';
   el('roomShare').classList.toggle('live-share',!!share);

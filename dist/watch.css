@@ -157,3 +157,9 @@ body.watch-focus #noteAlert { z-index:52; bottom:68px }
  #watchBar #watchStatus {display:none}
  #watchBar #watchSource { flex:1; overflow:hidden }
 }
+
+/* The invitee can still move the camera and use the separate chat bar. */
+body.guest-screen #screen,body.guest-screen #screen *,
+body:has(#stage.aiming) #screen,body:has(#stage.aiming) #screen *{pointer-events:none!important}
+body.guest-screen :is(#jumpLive,#watchQuality,#sourceQuality,#watchRetry,#reloadSource,#endMirror,#mirror,#watchOfficial){display:none!important}
+#guestAudio{position:fixed;right:15px;top:85px;z-index:105;padding:10px 14px;background:#173137;color:#94ffe6;border:1px solid #54d5bf;border-radius:12px}

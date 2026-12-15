@@ -1,4 +1,5 @@
-import {throwable} from './dist/throwables.mjs';
+import {items} from './dist/throwables.mjs';
+import {presence,plazaMove,toss} from './room-play.mjs';
 import {sharedSource} from './dist/shared-source.mjs';
 import {randomUUID,createHash} from 'node:crypto';
 import {liveGame} from './live.mjs';
@@ -111,6 +112,9 @@ export function createFanHub(){
       m.fan.name=clean(b.name,12)||('观众 '+m.number);
       m.player.name=m.fan.name;
       m.pals=new Set(b.pals.slice(0,150));
+      // Cosmetics and unlocks follow the existing browser-local fan profile.
+      m.props=new Set(items.filter(i=>i.cost&&Array.isArray(b.props)&&b.props.includes(i.id)).map(i=>i.id));
+      if(!online.has(m))for(const n of members(room))if(n.plaza)deliver(m,presence(n));
       online.add(m);
       if(room.match&&!room.match.owner)room.match.owner=id;
       contacts();send(room);
@@ -121,6 +125,8 @@ export function createFanHub(){
     const target=members(room).find(n=>n!==m&&n.player.id===b.target);
     const from={id,uid:m.fan.uid,name:m.fan.name};
     switch(b.kind){
+      case 'plaza':return plazaMove(m,b,sendAll);
+      case 'toss':return toss(room,m,b,sendAll);
       case 'cast':{
         if(room.hostId!==id)return 403;
         if(!Number.isSafeInteger(b.seq)||b.seq<=(m.castSeq||0))return 409;
@@ -137,7 +143,7 @@ export function createFanHub(){
         return 204;
       }
       case 'share':{
-        if(room.hostId!==undefined&&room.hostId!==id)return 403;
+        if((room.hostId!==undefined||room.scope?.startsWith('private:'))&&room.hostId!==id)return 403;
         if(room.share&&room.share.owner!==id)return 409;
         if(b.stop){
           if(!room.share||room.share.key!==b.key)return 409;
@@ -183,7 +189,7 @@ export function createFanHub(){
         if(b.kind==='accept'&&!m.requests?.delete(b.target))return 409;
         if(b.kind==='friend')(target.requests??=new Set()).add(id);
         if(b.kind==='gesture'){
-          if(!['击掌','拥抱','碰杯'].includes(b.value)&&!throwable(b.value))return 400;
+          if(!['击掌','拥抱','碰杯'].includes(b.value))return 400;
           if(Date.now()-(m.lastGesture||0)<900)return 409;
           m.lastGesture=Date.now();
           sendAll({type:'gesture',from,target:{id:target.player.id,name:target.fan.name},value:b.value});

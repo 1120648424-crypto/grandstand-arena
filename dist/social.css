@@ -117,7 +117,19 @@ body:is(.playing,.watch-focus) #gestureReply,body:has(#sipFeedback:not([hidden])
  font-size:13px;white-space:nowrap;padding:6px 6px 6px 14px;
 }
 #tossReady button{padding:7px 10px;border-radius:9px;font-size:13px}
-#tossReady #pickFromRoom{background:#ff9859;color:#161822;font-weight:700}
+#throwPower{width:clamp(46px,17vw,108px);height:14px;accent-color:#ff9753}
+#throwPower::-webkit-meter-optimum-value{background:linear-gradient(90deg,#5edac2,#ff984f)}
+#plazaTools{display:flex;align-items:center;gap:6px;margin:8px 0}
+#nearFans{color:#78edd2;font-size:13px;margin-right:auto}
+#plazaTray:not([hidden]){display:grid;grid-template-columns:repeat(4,1fr);margin:8px 0}
+#plazaTray button{display:grid;justify-items:center;gap:6px;padding:7px 0;font-size:12px}
+#fMap.aiming canvas{cursor:crosshair}
+.prop-tray button.locked span{color:#ffd5a8}
+.prop-tray button.locked i{opacity:.7}
+.prop-tray i:not(.egg,.tomato,.bottle,.leaf){line-height:1;font-style:normal}
+body:has(#fMap.aiming) #tossReady:not([hidden]){top:10px;bottom:auto}
+#throwFeed{z-index:61!important}
+#stage.aiming{touch-action:none}
 #stage.aiming:not(.is-looking),#stage.aiming canvas{cursor:crosshair!important}
 #throwFeed{position:fixed;top:22%;left:var(--gutter);pointer-events:none;z-index:44;display:grid;gap:5px}
 #throwFeed>div{width:fit-content;max-width:75vw;padding:6px 11px;background:#101824d9;border-radius:8px;
@@ -150,3 +162,5 @@ body:has(#spectatorPanel:popover-open) #tossReady:not([hidden]){display:none}
  }
  #gestureReply{overflow:hidden;text-overflow:ellipsis}
 }
+
+#fShop .gear[data-item^=prop-] span{font-size:34px;line-height:1.5}

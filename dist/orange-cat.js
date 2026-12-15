@@ -52,7 +52,10 @@ export function orangeCat(compact=false){
    ellipsoid(arm,orange,0,-.106,0,.073,.146,.077);
    ellipsoid(arm,cream,0,-.22,0,.085,.083,.083);
    arms.push(arm);
-   ellipsoid(body,cream,side*.115,-.17,.173,.105,.109,.127);
+   if(compact){
+    ellipsoid(body,orange,side*.111,-.235,0,.084,.15,.085);
+    ellipsoid(body,cream,side*.111,-.348,.046,.101,.074,.14);
+   }else ellipsoid(body,cream,side*.115,-.17,.173,.105,.109,.127);
  }
  ellipsoid(head,navy,0,-.047,.316,.03,.021,.018);
  const smile=new T.Mesh(new T.TorusGeometry(.048,.008,6,16,Math.PI),navy);
@@ -66,7 +69,7 @@ export function orangeCat(compact=false){
  }
  function pose(type,t){
    const amount=Math.sin(Math.PI*t),bounce=Math.abs(Math.sin(t*3*Math.PI))*amount;
-   body.position.y=.27+(type==='cheer'?bounce*.24:type==='sad'?-.07*amount:0);
+   body.position.y=(compact?.42:.27)+(type==='cheer'?bounce*.24:type==='sad'?-.07*amount:0);
    head.rotation.y=type==='talk'?-.12*amount:.14*Math.sin(t*6)*amount;
    head.rotation.x=type==='sad'?.55*amount:-bounce*.12;
    smile.scale.y=1+(type==='talk'?bounce:0);

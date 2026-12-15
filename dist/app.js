@@ -96,7 +96,7 @@ function react(type){
 }
 for(const b of buttons)b.onclick=()=>{
  if(b.dataset.type==='drink'){hub.bar.single();return;}
- if(b.dataset.type==='throw'){hub.choose();return;}
+ if(b.dataset.type==='throw'){hub.toss();return;}
  react(b.dataset.type);
 };
 let third=false;
@@ -595,6 +595,7 @@ function enterArena(value){
  window.ARENA_ENTRY=entry;
  activeSourceKey=undefined;
  venueControls.enter(entry);
+ if(entry.mode!=='public')media.policy('guest');
  el('home').hidden=true;
  el('teamPanel').hidden=true;el('teamPanel').classList.remove('over-home');
  el('statsPanel').hidden=true;el('statsPanel').classList.remove('over-home');

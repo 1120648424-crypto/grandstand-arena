@@ -40,6 +40,13 @@ def test_invite_follows_host_and_cannot_take_over(visit):
     b.click('#guestJoin')
     expect(b.locator('#presence')).to_have_text('2 / 16 人')
     player(b,'111')
+    assert not host.locator('#screen').evaluate('s=>s.inert')
+    assert b.locator('#screen').evaluate('s=>s.inert')
+    b.click('#watchNow')
+    b.mouse.click(470,320)
+    assert b.evaluate("!document.activeElement.closest('#screen')")
+    assert b.locator('#screen iframe').evaluate("f=>getComputedStyle(f).pointerEvents")== 'none'
+    b.click('#watchBack')
     expect(b.locator('#stage')).to_have_attribute('data-venue-theme','basketball')
     expect(b.locator('#castNow')).to_be_hidden()
     menu(b,'roomShare')
@@ -107,6 +114,8 @@ def test_real_video_tracks_deliver_host_pixels_to_late_viewer(visit):
     pixels(c,0)
     d=visit('mode=guest&room=SYNC02')
     pixels(d,0)
+    for p in [b,c,d]:
+        assert p.locator('#screen video').evaluate("v=>!v.controls && v.closest('#screen').inert")
     host.evaluate("window.color='#10ee10'")
     for p in [b,c,d]:
         pixels(p,1)

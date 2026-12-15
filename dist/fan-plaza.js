@@ -1,3 +1,6 @@
+import {duoEffects} from './duo-effects.js';
+import {freeThrows} from './throw-effects.js';
+import {plazaPeers} from './plaza-peers.js';
 import {plazaActions} from './plaza-actions.js';
 import {interior,accents} from './plaza-rooms.js';
 import * as T from './vendor/three.js';
@@ -6,7 +9,7 @@ import {orangeCat} from './orange-cat.js';
 
 export const locations=['球员通道','球迷酒吧','球迷商店','荣誉陈列室','VIP 包厢','街头篮球场','足球点球区','电竞训练区','合影打卡区'];
 const spots=[[-4,-3],[0,-3],[4,-3],[-4,0],[4,0],[-4,3],[0,3],[4,3],[0,0]];
-export function plaza(host,near,enter,tryItem,interact){
+export function plaza(host,near,enter,tryItem,interact,network){
  const scene=new T.Scene(),cam=new T.OrthographicCamera(-6.5,6.5,5.1,-5.1,.1,60);
  const renderer=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});
  renderer.setSize(936,734,false);
@@ -121,7 +124,56 @@ export function plaza(host,near,enter,tryItem,interact){
  const p=player.position;
  function start(){if(!frame&&active)frame=requestAnimationFrame(draw);}
  const actions=plazaActions(host,player,start,interact);
+ const peers=plazaPeers(scene,host,start);
+ let zone=-1,self,players=[],poses=new Map(),seq=0,sent='',nextSend=0,flush,busy=false;
+ const model=id=>id===self?player:peers.model(id);
+ function react(id,type){
+  const m=model(id);
+  if(!m)return;
+  setSupporterAction(m,type);
+  until=performance.now()+2200;start();
+ }
+ const duo=duoEffects(scene,model,react);
+ function interactHere(kind,a,b){
+  if(!model(a)||!model(b))return;
+  duo.play(kind,a,b);
+  start();
+ }
+ const throws=freeThrows(scene,canvas,()=>inside?insideCam:cam,
+   ()=>({...p,seated:actions.seated()}),start,react);
+ function reconcile(){
+  peers.sync(active?zone:null,players,poses);
+ }
+ async function publish(){
+  clearTimeout(flush);
+  if(!self||busy)return;
+  const pose=actions.drinking()?'toast':actions.seated()?'sit':
+   ['cheer','high','dance'].includes(player.userData.action)?player.userData.action:'stand';
+  const round=v=>Math.round(v*100)/100;
+  const state=active?{zone,x:round(p.x),y:round(p.y),z:round(p.z),yaw:round(player.rotation.y),pose}:{zone:null};
+  const key=JSON.stringify(state);
+  if(key===sent)return;
+  const delay=nextSend-performance.now();
+  if(delay>0){flush=setTimeout(publish,delay);return;}
+  busy=true;nextSend=performance.now()+95;
+  const id=self,code=await network.send({...state,seq:++seq});
+  busy=false;
+  if(code===204&&id===self)sent=key;
+  else nextSend=performance.now()+750;
+  if(self&&(active||sent))flush=setTimeout(publish,0);
+ }
+ function spawn(){
+  const n=Math.max(0,players.findIndex(o=>o.id===self));
+  if(!n)return;
+  const x=[0,.92,-.92,1.84,-1.84][n%5],z=2.31-Math.floor(n/5)*.86;
+  if(inside){
+   if(inside.free(x,z))p.set(x,0,z);
+  }else p.set(-.42+x,.12,1.43+Math.floor(n/5)*1.08);
+  target.copy(p);
+ }
  function change(index){
+   network.cancel();zone=index??-1;throws.clear();duo.clear();
+   document.getElementById('plazaTray').hidden=true;
    keys.clear();
    if(inside)inside.root.visible=false;
    overview.visible=index===null;
@@ -142,6 +194,7 @@ export function plaza(host,near,enter,tryItem,interact){
      p.set(-.42,.12,.5);shadow.position.y=.065;
    }
    player.rotation.y=0;target.copy(p);setSupporterAction(player,'stand');
+   spawn();reconcile();
    start();
    if(active)canvas.focus({preventScroll:true});
  }
@@ -149,6 +202,7 @@ export function plaza(host,near,enter,tryItem,interact){
  function draw(now){
    frame=0;if(!active)return;
    const dt=Math.max(0,Math.min(.05,(now-last)/1000));last=now;
+   duo.restoreFacing();
    const oldX=p.x,oldZ=p.z;
    const scripted=actions.update(now,dt);
    if(scripted||actions.seated())target.copy(p);
@@ -191,8 +245,12 @@ export function plaza(host,near,enter,tryItem,interact){
    }
    if(!actions.drinking())player.userData.animate(now,true);
    cat.pose('cheer',Math.min(1,Math.max(0,1-(until-now)/2000)));
+   const moving=peers.animate(now,dt);
+   throws.animate(now);
+   void publish();
+   duo.animate(now);
    renderer.render(scene,inside?insideCam:cam);
-   if(scripted||gait.weight||actions.busy()||walking||keys.size||now<until||(inside&&now<arrival+520))start();
+   if(moving||duo.active()||throws.active()||scripted||gait.weight||actions.busy()||walking||keys.size||now<until||(inside&&now<arrival+520))start();
  }
  canvas.onpointerdown=e=>{
    canvas.focus({preventScroll:true});
@@ -201,6 +259,9 @@ export function plaza(host,near,enter,tryItem,interact){
    const point=ray.ray.intersectPlane(floor,new T.Vector3());
    if(!point)return;
    keys.clear();target.copy(p);
+   const person=peers.pick(ray);
+   if(person){network.select(person,{x:e.clientX,y:e.clientY});return;}
+   if(!inside&&ray.intersectObject(cat.root,true).length){interact('cat');return;}
    if(inside&&actions.hit(ray.ray))return;
    for(const {id,item} of inside?.displays||[]){
      const center=item.position.clone();center.y+=.21;
@@ -244,8 +305,18 @@ export function plaza(host,near,enter,tryItem,interact){
  const studio=new T.PerspectiveCamera(33,936/734,.1,40);
  function portrait(x,y,z,focus){studio.position.set(x,y,z);studio.lookAt(0,focus,0);renderer.render(scene,studio);}
  return {
+   sync(id,roster,remote){
+     if(self!==id){sent='';clearTimeout(flush);}
+     self=id;players=roster;poses=remote;
+     reconcile();
+   },
+   area:()=>active?{zone,throws,position:p,interact:interactHere}:null,
    visible(value){
+     if(value===active)return;
      active=value;
+     if(!active){network.cancel();throws.clear();duo.clear();void publish();}
+     else if(!inside&&p.x===-.42&&p.z===.5)spawn();
+     reconcile();
      if(active){
        player.userData.setAppearance(window.ARENA_APPEARANCE);
        if(actions.seated())player.userData.action='sit';

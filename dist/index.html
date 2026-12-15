@@ -340,11 +340,11 @@
   </form>
 </aside>
 
-<button id="seatCat" aria-label="和阿橙击掌"><small>阿橙 · 击掌</small></button>
+<button id="seatCat" aria-label="和阿橙聊天"><small>阿橙 · 聊天</small></button>
 <button id="fanScore" hidden></button>
 <div id="fanLights" aria-hidden="true"></div>
 <div id="tossReady" hidden>
- <strong id="tossHint"></strong><button id="pickFromRoom">选房友</button><button id="cancelToss" aria-label="取消投掷">×</button>
+ <strong id="tossHint"></strong><meter id="throwPower" min="0" max="1" value="0"></meter><button id="cancelToss" aria-label="取消投掷">×</button>
 </div>
 <div id="throwFeed" aria-hidden="true"></div>
 <div id="throwHits" aria-hidden="true"></div>
@@ -417,6 +417,8 @@
     <section id="f-explore" hidden>
       <h3><button id="fBack" hidden>‹ 返回广场</button> <span id="fPlace">球迷广场</span></h3><p>点击展位进入 · 点地面或用 WASD、方向键走动</p>
       <div id="fMap"></div>
+      <div id="plazaTools"><span id="nearFans"></span><button id="plazaWave">招手</button><button id="plazaThrow">扔道具</button></div>
+      <div id="plazaTray" class="prop-tray" hidden></div>
       <div id="fInteract" hidden></div>
       <button class="primary" id="fVisit">前往球员通道</button>
       <div id="fDestinations"></div><div id="fStation"></div>
@@ -679,7 +681,7 @@
 <div id="reactionMenu" class="shell-pop" popover aria-label="更多应援">
   <div class="social-row"><strong>互动</strong><button id="sortActions">调整顺序</button></div>
   <div class="drink-info"><span id="drinkProgress"></span><span id="drinkBalance"></span></div>
-  <div id="throwTray" class="prop-tray" role="group" aria-label="选道具，再点房友"></div>
+  <div id="throwTray" class="prop-tray" role="group" aria-label="选道具，按住瞄准，松手投掷"></div>
   <button id="chooseViewer">同房互动</button><button id="quickView">第三人称</button>
   <button data-type="betel">吐槟榔</button>
   <button data-type="sit">坐下</button>

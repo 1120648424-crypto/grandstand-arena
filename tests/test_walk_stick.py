@@ -119,3 +119,20 @@ def test_switch_view_while_walking_and_seated(phone):
     expect(p.locator('#walkStick')).to_be_visible()
     p.tap('#viewToggle')
     expect(p.locator('#stage')).to_have_attribute('data-perspective','first')
+
+
+def test_touch_hold_drag_release(phone):
+    p,touch=phone
+    p.tap('#extraReactions')
+    p.tap('#throwTray [data-prop=egg]')
+    expect(p.locator('#tossReady')).to_be_visible()
+    box=p.locator('#walkStick').bounding_box()
+    x=195-box['x']-box['width']/2
+    y=430-box['y']-box['height']/2
+    touch('Start',(x,y))
+    touch('Move',(x+45,y-41))
+    p.wait_for_function("document.querySelector('#throwPower').value>.32")
+    p.screenshot(path='/tmp/arena-touch-aim.png')
+    touch('End')
+    expect(p.locator('#tossReady')).to_be_hidden()
+    expect(p.locator('#throwFeed')).to_contain_text('落空')

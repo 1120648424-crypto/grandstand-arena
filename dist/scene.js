@@ -1,3 +1,4 @@
+import {freeThrows} from './throw-effects.js';
 import {mountWalkStick} from './walk-stick.js';
 import {viewerRig} from './venue-self.js';
 import {duoEffects} from './duo-effects.js';
@@ -9,7 +10,7 @@ export {initJerseyPreview} from './supporter.js';
 import * as T from './vendor/three.js';
 import {CSS3DRenderer,CSS3DObject} from './vendor/css3d.js';
 import {buildInterior} from './venue-interior.js';
-import {ROOM_CAPACITIES, walkAisle, roomForCapacity, routeToSeat, chair, walkwayHeight} from './venue-layout.mjs';
+import {ROOM_CAPACITIES, walkAisle, roomForCapacity, routeToSeat, walkwayHeight} from './venue-layout.mjs';
 import {createVenuePlayers} from './venue-players.js';
 import {DEFAULT_THEME, VENUE_THEMES} from './venue-themes.mjs';
 import {buildThemeDecor, VENUE_FINISHES} from './venue-theme-decor.js';
@@ -104,13 +105,11 @@ export function initScene(stage,screenElement){
  let catStart=-Infinity,catPose='',catOn=true,roster=[];
  let listening=false,catTurning=false,catSpeed=0,catPlaced=false;
  function placeCat(now,dt){
-   const taken=new Set(roster.map(p=>p.seatId));
-   const anchor=seatedSeat||route?.seat;
-   const score=s=>anchor?Math.hypot(s.x-anchor.x,s.z-anchor.z)+(anchor.row===s.row?0:3):-s.z+Math.abs(s.x)*.1;
-   const spot=catOn&&!gameView&&activeSeats.filter(s=>!taken.has(s.label)&&s!==anchor).sort((a,b)=>score(a)-score(b))[0];
-   cat.root.visible=!!spot;
-   if(!spot){catTurning=catPlaced=false;return;}
-   cat.root.position.set(spot.x,spot.height+chair.top,spot.z-.16);
+   cat.root.visible=catOn&&!gameView;
+   if(!cat.root.visible){catTurning=catPlaced=false;return;}
+   const z=activeSeats.at(-1).z+1.08;
+   cat.root.position.set(activeRoom.sideAisleEdge+.14,walkwayHeight(z,activeSeats),z);
+   cat.root.scale.setScalar(1.23);
    const origin=cat.root.position;
    const facing=listening?cam.position:{x:0,z:activeRoom.screenZ};
    const goal=Math.atan2(facing.x-origin.x,facing.z-origin.z);
@@ -125,8 +124,13 @@ export function initScene(stage,screenElement){
  const self=viewerRig(world,stage);
  let selfId,viewCam=cam,tap;
  const duo=duoEffects(world,id=>id===selfId?self.ensure():roomPlayers.model(id),
-  (id,type)=>id===selfId?self.react(type):roomPlayers.react(id,type),id=>id===selfId);
+  (id,type)=>id===selfId?self.react(type):roomPlayers.react(id,type));
  const canvas = gl.domElement;
+ const throws=freeThrows(world,canvas,()=>viewCam,()=>seatedSeat?
+   {x:seatedSeat.x,y:seatedSeat.height,z:seatedSeat.z-.22,seated:true}:
+   {x:cam.position.x,y:walkwayHeight(cam.position.z,activeSeats),z:cam.position.z},
+   invalidate,(id,type)=>id===selfId?self.react(type):roomPlayers.react(id,type),
+   z=>walkwayHeight(z,activeSeats));
  const pressed = new Set();
  const particles = [];
  const ball = new T.SphereGeometry(1, 10, 8);
@@ -255,6 +259,7 @@ export function initScene(stage,screenElement){
  }
 
  function reset() {
+   throws.clear();
    self.reset();duo.clear();tap=null;
    listening=catPlaced=catTurning=false;catSpeed=0;
    gameView=null;miniGames.setInput(null);playBall.hidden=true;delete stage.dataset.activity;
@@ -311,6 +316,13 @@ export function initScene(stage,screenElement){
    tap=null;
    const rect=stage.getBoundingClientRect();
    const pointer=new T.Vector2((e.clientX-rect.left)*2/rect.width-1,1-(e.clientY-rect.top)*2/rect.height);
+   if(cat.root.visible){
+    const ray=new T.Raycaster();
+    ray.setFromCamera(pointer,viewCam);
+    if(ray.intersectObject(cat.root,true).length){
+     stage.dispatchEvent(new Event('orange-select'));return;
+    }
+   }
    const id=roomPlayers.pick(pointer,viewCam);
    if(id)stage.dispatchEvent(new CustomEvent('spectator-select',{detail:{id,x:e.clientX,y:e.clientY}}));
  });
@@ -469,7 +481,7 @@ export function initScene(stage,screenElement){
      return;
    }
    const animating=Boolean(catTurning || now<catStart+1600 || transition || route || pressed.size || padKeys.size || stick.forward || stick.side || forwardSpeed || sideSpeed || particles.length ||
-     duo.active() || self.busy(now) || roomPlayers.needsFrame(now) || drag?.edgeX || drag?.edgeY || followTarget!==null ||
+     throws.active() || duo.active() || self.busy(now) || roomPlayers.needsFrame(now) || drag?.edgeX || drag?.edgeY || followTarget!==null ||
      (!gameView&&entered&&!seatedSeat&&Math.abs(cam.position.y-eyeHeight(cam.position.z))>.001));
    if(!renderDirty&&!animating&&!wasAnimating)return;
    renderDirty=false;wasAnimating=animating;
@@ -506,7 +518,8 @@ export function initScene(stage,screenElement){
    duo.restoreFacing();
    viewCam=self.update(cam,activeRoom,yaw,pitch,!transition,now,dt,duo.active(),seatedSeat);
    roomPlayers.animate(now, dt, viewCam.position, Boolean(gameView), cam.position, yaw);
-   duo.animate(now,viewCam);
+   duo.animate(now);
+   throws.animate(now);
    animateEffects(now, dt);
    screenWindow.visible=!gameView;
    placeCat(now,dt);
@@ -517,7 +530,8 @@ export function initScene(stage,screenElement){
  syncRendering();
 
  return {
-   enter, goToSeat, leaveSeat, stopWalking, state, pad, look, reset, setVenue, setMouseLook, setCinemaMode,
+   away(id,value){roomPlayers.away(id,value);invalidate();},
+   throws,enter, goToSeat, leaveSeat, stopWalking, state, pad, look, reset, setVenue, setMouseLook, setCinemaMode,
    syncGame(...args){if(gameView){miniGames.sync(...args);renderDirty=true;}},
    focusGame(kind){
      if(gameView)return;
@@ -550,6 +564,17 @@ export function initScene(stage,screenElement){
    thirdPerson(){return self.active()&&!cinemaMode;},
    interact(kind,a,b){if(!cinemaMode&&!gameView){duo.play(kind,a,b);renderDirty=true;}},
    syncPlayers(...args){
+     // Stagger real entrance coordinates so nearby avatars have distinct
+     // positions on every client and in the room collision simulation.
+     if(args[1]&&args[1]!==selfId&&!seatedSeat&&!route&&!transition&&
+        Math.hypot(cam.position.x,cam.position.z-activeRoom.entrance.z)<.02){
+       const n=args[0].findIndex(p=>p.id===args[1]);
+       if(n>0){
+        const column=[0,0,-1.85,1.85,-3.1,3.1][n%6];
+        const z=activeRoom.entrance.z-(n%6===1?1.18:0)-Math.floor(n/6)*2.36;
+        cam.position.set(column,standingHeight(z),z);
+       }
+     }
      roster=args[0];
      selfId=args[1];
      const ratio=Math.min(devicePixelRatio,roster.length>=6?1:roster.length>=4?1.25:1.6);
