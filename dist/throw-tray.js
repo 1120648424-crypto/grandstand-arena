@@ -18,12 +18,10 @@ function propButton(item,quick,select){
 
 export function throwTray({arena,area,send,notify,owned,shop}){
  const ready=el('tossReady'),feed=el('throwFeed'),hits=el('throwHits');
- let armed,hold,frame,view;
+ let armed,view;
  const stage=el('stage'),map=el('fMap');
  function disarm(){
-  cancelAnimationFrame(frame);
-  view?.aim(null);
-  view=hold=armed=null;ready.hidden=true;
+  view=armed=null;ready.hidden=true;
   stage.classList.remove('aiming');
   map.classList.remove('aiming');
  }
@@ -48,40 +46,27 @@ export function throwTray({arena,area,send,notify,owned,shop}){
   armed=item;
   (inPlaza?map:stage).classList.add('aiming');
   ready.hidden=false;
-  el('throwPower').value=0;
-  el('tossHint').textContent=item.name+' · 按住瞄准，松手扔';
+  el('tossHint').textContent=item.name+' · 点人物或空地投掷';
  }
- function draw(){
-  if(!hold)return;
-  const power=Math.min(1,(performance.now()-hold.time)/1150);
-  el('throwPower').value=power;
-  el('tossHint').textContent=armed.name+' · '+Math.round(power*100)+'% 力度';
-  view.aim(armed,hold.x,hold.y,power);
-  frame=requestAnimationFrame(draw);
+ // Keep movement keydown and keyup on the same canvas while choosing a prop.
+ for(const id of ['plazaThrow','plazaTray']){
+  el(id).addEventListener('pointerdown',e=>{
+   if(e.button===0&&e.target.closest('button')&&map.contains(document.activeElement))e.preventDefault();
+  });
  }
  for(const host of [stage,map]){
+  // Pointerdown snapshots the position even when a different pointer is
+  // holding the movement stick. Don't capture that pointer or blur the game.
   host.addEventListener('pointerdown',e=>{
-   if(!armed||!host.classList.contains('aiming')||e.button!==0||hold||e.target.closest('button,input,a,select'))return;
+   if(!armed||!host.classList.contains('aiming')||e.button!==0)return;
+   if(e.target!==stage&&!e.target.matches('canvas'))return;
    e.preventDefault();e.stopImmediatePropagation();
-   host.setPointerCapture(e.pointerId);
-   hold={id:e.pointerId,time:performance.now(),x:e.clientX,y:e.clientY};
-   draw();
-  },true);
-  host.addEventListener('pointermove',e=>{
-   if(e.pointerId!==hold?.id)return;
-   hold.x=e.clientX;hold.y=e.clientY;
-  });
-  host.addEventListener('pointerup',e=>{
-   if(e.pointerId!==hold?.id)return;
-   e.stopImmediatePropagation();
+   const aim=view.aim(e.clientX,e.clientY);
+   if(!aim)return;
    const item=armed.id,zone=area().zone;
-   const params=view.aim(armed,e.clientX,e.clientY,Math.min(1,(performance.now()-hold.time)/1150));
    disarm();
-   if(params)void send({kind:'toss',item,zone,...params});
+   void send({kind:'toss',item,zone,aim});
   },true);
-  for(const event of ['pointercancel','lostpointercapture'])host.addEventListener(event,e=>{
-   if(e.pointerId===hold?.id)disarm();
-  });
  }
  el('cancelToss').onclick=disarm;
  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&armed)disarm();});

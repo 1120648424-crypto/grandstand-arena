@@ -1,3 +1,4 @@
+import {bodyPoint} from './throwables.mjs';
 import {batchSpectators} from './render-batching.js';
 import * as T from './vendor/three.js';
 import {angleBetween} from './view-motion.mjs';
@@ -262,12 +263,17 @@ export function createVenuePlayers(world, stage, roomGroups) {
       if(!placed||!model.visible)continue;
       const p=model.position;
       bounds.min.set(p.x-.38,p.y,p.z-.38);
-      bounds.max.set(p.x+.38,p.y+1.92,p.z+.38);
+      bounds.max.set(p.x+.38,p.y+(model.userData.onFloor?1.92:1.49),p.z+.38);
       if(!ray.ray.intersectBox(bounds,hit))continue;
       const distance=hit.distanceTo(camera.position);
       if(distance<nearest){nearest=distance;selected=id;}
     }
     return selected;
   }
-  return {away(id,on){if(on)awayIds.add(id);else awayIds.delete(id);},pick,needsFrame, sync, move, animate, react, setFighters, model: id => players.get(id)?.model};
+  function aimPoint(pointer,camera){
+    const player=players.get(pick(pointer,camera));
+    // The visual overlap offset isn't part of the room collision body.
+    if(player)return bodyPoint(player.logical,!!player.seat);
+  }
+  return {aimPoint,away(id,on){if(on)awayIds.add(id);else awayIds.delete(id);},pick,needsFrame, sync, move, animate, react, setFighters, model: id => players.get(id)?.model};
 }

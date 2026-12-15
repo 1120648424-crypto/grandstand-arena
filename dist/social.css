@@ -117,8 +117,6 @@ body:is(.playing,.watch-focus) #gestureReply,body:has(#sipFeedback:not([hidden])
  font-size:13px;white-space:nowrap;padding:6px 6px 6px 14px;
 }
 #tossReady button{padding:7px 10px;border-radius:9px;font-size:13px}
-#throwPower{width:clamp(46px,17vw,108px);height:14px;accent-color:#ff9753}
-#throwPower::-webkit-meter-optimum-value{background:linear-gradient(90deg,#5edac2,#ff984f)}
 #plazaTools{display:flex;align-items:center;gap:6px;margin:8px 0}
 #nearFans{color:#78edd2;font-size:13px;margin-right:auto}
 #plazaTray:not([hidden]){display:grid;grid-template-columns:repeat(4,1fr);margin:8px 0}

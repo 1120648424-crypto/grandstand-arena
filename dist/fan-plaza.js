@@ -1,3 +1,4 @@
+import {groundPoint,playBounds} from './throwables.mjs';
 import {duoEffects} from './duo-effects.js';
 import {freeThrows} from './throw-effects.js';
 import {plazaPeers} from './plaza-peers.js';
@@ -140,7 +141,7 @@ export function plaza(host,near,enter,tryItem,interact,network){
   start();
  }
  const throws=freeThrows(scene,canvas,()=>inside?insideCam:cam,
-   ()=>({...p,seated:actions.seated()}),start,react);
+   ray=>peers.aimPoint(ray)||groundPoint(ray.ray,playBounds(null,zone)),start,react);
  function reconcile(){
   peers.sync(active?zone:null,players,poses);
  }
@@ -243,7 +244,7 @@ export function plaza(host,near,enter,tryItem,interact,network){
      actions.refresh();
      shadow.position.y=(.035-p.y)/player.scale.x;
    }
-   if(!actions.drinking())player.userData.animate(now,true);
+   if(!actions.drinking())player.userData.animate(now,!actions.seated());
    cat.pose('cheer',Math.min(1,Math.max(0,1-(until-now)/2000)));
    const moving=peers.animate(now,dt);
    throws.animate(now);

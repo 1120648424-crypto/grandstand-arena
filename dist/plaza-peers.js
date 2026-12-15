@@ -1,3 +1,4 @@
+import {bodyPoint} from './throwables.mjs';
 import * as T from './vendor/three.js';
 import {supporter,setSupporterAction,advanceGait} from './supporter.js';
 import {batchSpectators} from './render-batching.js';
@@ -44,7 +45,7 @@ export function plazaPeers(scene,host,start){
     peer.look=p.appearance;
     peer.model.userData.setAppearance({...p.appearance,jerseyColor:p.appearance.jersey});
    }
-   peer.to.copy(data);peer.yaw=data.yaw;
+   peer.to.copy(data);peer.yaw=data.yaw;peer.seated=data.seated;
    if(peer.pose!==data.pose){
     peer.pose=data.pose;
     setSupporterAction(peer.model,peer.pose);
@@ -57,13 +58,13 @@ export function plazaPeers(scene,host,start){
  }
  function animate(now,dt){
   let moving=false;
-  for(const {model,to,yaw} of peers.values()){
+  for(const {model,to,yaw,seated} of peers.values()){
    const p=model.position,d=p.distanceTo(to);
    if(d<.002)p.copy(to);else p.lerp(to,1-Math.exp(-dt*20));
    const angle=yaw-model.rotation.y;
    model.rotation.y+=Math.atan2(Math.sin(angle),Math.cos(angle))*(1-Math.exp(-dt*17));
    const gait=advanceGait(model,Math.max(0,d-p.distanceTo(to)),dt);
-   model.userData.animate(now,true);
+   model.userData.animate(now,!seated);
    if(d>.002||gait.weight||model.userData.until>now)moving=true;
   }
   return moving;
@@ -72,5 +73,9 @@ export function plazaPeers(scene,host,start){
   const hit=ray.intersectObjects([...peers.values()].map(v=>v.model),true)[0];
   for(let o=hit?.object;o;o=o.parent)for(const [id,peer] of peers)if(o===peer.model)return id;
  }
- return {sync,animate,pick,model:id=>peers.get(id)?.model};
+ function aimPoint(ray){
+  const peer=peers.get(pick(ray));
+  if(peer)return bodyPoint(peer.model.position,peer.seated,peer.model.scale.y);
+ }
+ return {sync,animate,pick,aimPoint,model:id=>peers.get(id)?.model};
 }

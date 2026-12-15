@@ -1,6 +1,6 @@
 import * as T from './vendor/three.js';
 import {ellipsoid,fabric} from './avatar-body.js';
-import {releaseMs,launch,pointAt} from './throwables.mjs';
+import {releaseMs,pointAt} from './throwables.mjs';
 
 const colours={
  shell:'#fff3d7',white:'#fffaf0',yolk:'#ffb823',leaf:'#7edc42',vein:'#d3f674',stem:'#27823d',
@@ -108,40 +108,14 @@ function impact(root,id){
  return {stain,bits};
 }
 
-// The dotted guide samples exactly the path used by the room simulation.
-export function freeThrows(scene,canvas,camera,origin,invalidate,react,floor=()=>0){
- const flights=new Map(),ray=new T.Raycaster(),aimPoint=new T.Vector3();
- const dots=new T.InstancedMesh(new T.SphereGeometry(1,8,6),
-  new T.MeshBasicMaterial({color:0xffcb75,depthTest:false}),32);
- dots.visible=false;dots.renderOrder=40;dots.frustumCulled=false;
- scene.add(dots);
- const matrix=new T.Matrix4(),up=new T.Plane(new T.Vector3(0,1,0),-1.24);
- function aim(item,x,y,power){
-  if(!item){dots.visible=false;invalidate();return;}
-  const r=canvas.getBoundingClientRect(),eye=camera(),p=origin();
-  if(!p||!r.width||!r.height)return;
-  ray.setFromCamera({x:2*(x-r.left)/r.width-1,y:1-2*(y-r.top)/r.height},eye);
-  let pitch;
-  if(eye.isOrthographicCamera||canvas.closest('#fMap')){
-   if(!ray.ray.intersectPlane(up,aimPoint))return;
-   pitch=.32;
-  }else{
-   ray.ray.at(eye.position.distanceTo(new T.Vector3(p.x,p.y+1.46,p.z))+4,aimPoint);
-   pitch=T.MathUtils.clamp(Math.asin(ray.ray.direction.y)+.23,-.8,1.15);
-  }
-  const params={yaw:Math.atan2(aimPoint.x-p.x,aimPoint.z-p.z),pitch,power};
-  const path=launch(p,item,params);
-  dots.visible=true;dots.count=0;
-  for(let i=1;i<=32;i++){
-   const q=pointAt(path,i*.055);
-   if(q.y<floor(q.z)+.07)break;
-   // Keep the first-person guide readable even next to the camera.
-   const scale=eye.isOrthographicCamera?1:Math.min(1,eye.position.distanceTo(q)/4.5);
-   const size=(i%4===0?.071:.041)*scale;
-   dots.setMatrixAt(dots.count++,matrix.makeScale(size,size,size).setPosition(q.x,q.y,q.z));
-  }
-  dots.instanceMatrix.needsUpdate=true;invalidate();
-  return params;
+export function freeThrows(scene,canvas,camera,resolvePoint,invalidate,react){
+ const flights=new Map(),ray=new T.Raycaster();
+ function aim(x,y){
+  const r=canvas.getBoundingClientRect();
+  if(!r.width||!r.height||x<r.left||x>r.right||y<r.top||y>r.bottom)return;
+  const pointer=new T.Vector2(2*(x-r.left)/r.width-1,1-2*(y-r.top)/r.height);
+  ray.setFromCamera(pointer,camera());
+  return resolvePoint(ray,pointer);
  }
  function remove(f){scene.remove(f.root);flights.delete(f.key);}
  function receive(msg){
@@ -186,6 +160,6 @@ export function freeThrows(scene,canvas,camera,origin,invalidate,react,floor=()=
   }
  }
  return {aim,receive,animate,active:()=>flights.size>0,clear(){
-  dots.visible=false;for(const f of flights.values())remove(f);
+  for(const f of flights.values())remove(f);
  }};
 }

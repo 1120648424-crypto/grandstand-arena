@@ -1,3 +1,5 @@
+import {bodyAt,bodyPoint,groundPoint,launch,pointAt,playBounds,items} from '../dist/throwables.mjs';
+import {roomForCapacity} from '../dist/venue-layout.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {unpack,dotaGame,liveGame} from '../live.mjs';
@@ -124,9 +126,9 @@ test('throwing cannot specify a victim, spoof purchases or inject coordinates',a
  const {room,post,a,b}=fixture();
  room.capacity=6;room.seats=[];
  a.player.position={x:0,z:3};
- const aim={kind:'toss',zone:-2,item:'egg',yaw:Math.PI,pitch:.2,power:.4};
+ const aim={kind:'toss',zone:-2,item:'egg',aim:{x:0,y:0,z:0}};
  assert.equal(await post(a,{...aim,target:'b'}),400);
- assert.equal(await post(a,{...aim,power:10}),400);
+ assert.equal(await post(a,{...aim,aim:{x:0,y:0,z:999}}),400);
  assert.equal(await post(a,{...aim,item:'duck'}),403);
  assert.equal(await post(a,{...aim,x:99}),204);
  assert.equal(await post(a,aim),409);
@@ -145,7 +147,7 @@ test('the same flight can hit, miss, or be intercepted after release',async t=>{
   a.player.position={x:0,z:6};
   b.player.position={x:0,z:2};
   c.player.position={x:3,z:3};
-  const aim={kind:'toss',item:'egg',zone:-2,yaw:Math.PI,pitch:.17,power:.45};
+  const aim={kind:'toss',item:'egg',zone:-2,aim:{x:0,y:1.18,z:2}};
   assert.equal(await post(a,aim),204);
   time+=430;tick();
   if(!result)b.player.position.x=1;
@@ -155,6 +157,22 @@ test('the same flight can hit, miss, or be intercepted after release',async t=>{
   for(const p of [a,b,c]){
    assert.equal(p.log.at(-1).type,'land');
    assert.equal(p.log.at(-1).target?.id,result);
+  }
+ }
+ // The same patch of empty floor can hit a player arriving in time.
+ for(const enters of [false,true]){
+  b.player.position={x:1,z:2};
+  c.player.position={x:3,z:3};
+  assert.equal(await post(a,{kind:'toss',item:'egg',zone:-2,aim:{x:0,y:0,z:2}}),204);
+  time+=620;tick();
+  if(enters)b.player.position.x=0;
+  time+=510;tick();
+  assert.equal(tick,null);
+  for(const p of [a,b,c]){
+   const land=p.log.at(-1);
+   assert.equal(land.type,'land');
+   assert.equal(land.target?.id,enters?'b':undefined);
+   if(!enters)assert.ok(Math.abs(land.point.z-2)<1e-8);
   }
  }
 });
@@ -178,4 +196,28 @@ test('only the host can publish a source or offer screen tracks for the active c
  assert.equal(await post(a,offer),409);
  room.hostId=null;
  assert.equal(await post(b,share),403);
+});
+
+test('rays land on the visible stair and every prop crosses the snapshot',()=>{
+ for(const size of [6,16]){
+  const room=roomForCapacity(size);
+  const origin={x:0,y:9,z:room.entrance.z};
+  if(size===16){
+   const occluded=groundPoint({origin:{...origin,y:3},direction:{x:0,y:-3,z:.15-origin.z}},playBounds(room,-2),room.seats);
+   assert.equal(occluded.y,1.08);
+  }
+  for(const seat of room.seats){
+   const direction={x:0,y:seat.height-origin.y,z:seat.z-origin.z};
+   const ground=groundPoint({origin,direction},playBounds(room,-2),room.seats);
+   assert.equal(ground.y,seat.height);assert.ok(Math.abs(ground.z-seat.z)<1e-8);
+   const body=bodyAt({seated:true,seatId:seat.label},room.seats);
+   for(const aim of [ground,bodyPoint(body,true),bodyPoint(body,false)]){
+    for(const item of items){
+     const path=launch({x:1,y:1,z:8},item,aim);
+     const actual=pointAt(path,path.duration);
+     for(const axis of ['x','y','z'])assert.ok(Math.abs(actual[axis]-aim[axis])<1e-8);
+    }
+   }
+  }
+ }
 });

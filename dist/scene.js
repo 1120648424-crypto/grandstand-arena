@@ -1,3 +1,4 @@
+import {groundPoint,playBounds} from './throwables.mjs';
 import {freeThrows} from './throw-effects.js';
 import {mountWalkStick} from './walk-stick.js';
 import {viewerRig} from './venue-self.js';
@@ -126,11 +127,11 @@ export function initScene(stage,screenElement){
  const duo=duoEffects(world,id=>id===selfId?self.ensure():roomPlayers.model(id),
   (id,type)=>id===selfId?self.react(type):roomPlayers.react(id,type));
  const canvas = gl.domElement;
- const throws=freeThrows(world,canvas,()=>viewCam,()=>seatedSeat?
-   {x:seatedSeat.x,y:seatedSeat.height,z:seatedSeat.z-.22,seated:true}:
-   {x:cam.position.x,y:walkwayHeight(cam.position.z,activeSeats),z:cam.position.z},
-   invalidate,(id,type)=>id===selfId?self.react(type):roomPlayers.react(id,type),
-   z=>walkwayHeight(z,activeSeats));
+ const throws=freeThrows(world,canvas,()=>viewCam,(ray,pointer)=>{
+   if(!sceneVisible||gameView||cinemaMode||transition)return;
+   return roomPlayers.aimPoint(pointer,viewCam)||
+     groundPoint(ray.ray,playBounds(activeRoom,-2),activeSeats);
+ },invalidate,(id,type)=>id===selfId?self.react(type):roomPlayers.react(id,type));
  const pressed = new Set();
  const particles = [];
  const ball = new T.SphereGeometry(1, 10, 8);

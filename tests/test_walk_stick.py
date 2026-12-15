@@ -20,9 +20,9 @@ def phone():
         expect(p.locator('#walkStick')).to_be_visible()
         session=p.context.new_cdp_session(p)
         box=p.locator('#walkStick').bounding_box()
-        def touch(event,*points):
+        def touch(event,*points,first_id=1):
             session.send('Input.dispatchTouchEvent',dict(type='touch'+event,touchPoints=[
-                dict(id=i+1,x=box['x']+box['width']/2+x,y=box['y']+box['height']/2+y)
+                dict(id=i+first_id,x=box['x']+box['width']/2+x,y=box['y']+box['height']/2+y)
                 for i,(x,y) in enumerate(points)]))
         yield p,touch
         browser.close()
@@ -121,18 +121,22 @@ def test_switch_view_while_walking_and_seated(phone):
     expect(p.locator('#stage')).to_have_attribute('data-perspective','first')
 
 
-def test_touch_hold_drag_release(phone):
+def test_tap_scene_while_steering(phone):
     p,touch=phone
     p.tap('#extraReactions')
     p.tap('#throwTray [data-prop=egg]')
     expect(p.locator('#tossReady')).to_be_visible()
-    box=p.locator('#walkStick').bounding_box()
-    x=195-box['x']-box['width']/2
-    y=430-box['y']-box['height']/2
-    touch('Start',(x,y))
-    touch('Move',(x+45,y-41))
-    p.wait_for_function("document.querySelector('#throwPower').value>.32")
-    p.screenshot(path='/tmp/arena-touch-aim.png')
-    touch('End')
+    touch('Start',(0,-35))
+    p.wait_for_timeout(310)
+    start=position(p)
+    expect(p.locator('#walkStick[data-held]')).to_have_count(1)
+    expect(p.locator('#tossReady')).to_be_visible()
+    touch('Start',(0,-35),(132,-118))
     expect(p.locator('#tossReady')).to_be_hidden()
+    touch('End',(132,-118),first_id=2)
+    p.wait_for_timeout(420)
+    expect(p.locator('#walkStick[data-held]')).to_have_count(1)
+    assert position(p)[1]<start[1]-.38
+    touch('End')
+    check_stop(p)
     expect(p.locator('#throwFeed')).to_contain_text('落空')

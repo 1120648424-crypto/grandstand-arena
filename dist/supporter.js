@@ -164,7 +164,7 @@ export function supporter(index){
   const elapsed=Math.max(0,(now-(group.userData.actionStart??now))/1000);
   const edge=T.MathUtils.smoothstep(elapsed,0,.22);
   const strength=edge*T.MathUtils.smoothstep(remaining,0,.27);
-  const standing=['stand','walk','clap','raise','cheer','flare','throw'].includes(action);
+  const standing=['stand','walk','clap','raise','cheer','flare'].includes(action);
   let stand=standing?strength:0;
   if(action==='stand')stand=edge;
   if(action==='sit')stand=1-edge;

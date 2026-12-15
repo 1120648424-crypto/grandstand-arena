@@ -85,7 +85,9 @@ export function spectatorUI({arena,controls,send,notify,effects,bar,area,owned,s
     }else{
      const p=plaza?here.position:arena?.state(),v=msg.path;
      if(!p)return;
-     const t=((p.x-v.x)*v.vx+(p.z-v.z)*v.vz)/(v.vx*v.vx+v.vz*v.vz);
+     const speed2=v.vx*v.vx+v.vz*v.vz;
+     // A throw between players at the same spawn can be vertical.
+     const t=speed2?((p.x-v.x)*v.vx+(p.z-v.z)*v.vz)/speed2:v.duration;
      if(t>0&&t<2.5&&Math.hypot(p.x-v.x-t*v.vx,p.z-v.z-t*v.vz)<.8)
        tray.observe(item.icon+' 来了，快横移！');
     }

@@ -1,5 +1,5 @@
 import {randomUUID} from 'node:crypto';
-import {items,bodyAt,launch,pointAt,contact,releaseMs} from './dist/throwables.mjs';
+import {items,bodyAt,playBounds,launch,pointAt,contact,releaseMs} from './dist/throwables.mjs';
 import {walkwayHeight,roomForCapacity} from './dist/venue-layout.mjs';
 
 const zone=m=>m.plaza?.zone??-2;
@@ -23,38 +23,44 @@ export function plazaMove(m,b,sendAll){
 }
 export function toss(room,m,b,emit){
  const item=items.find(i=>i.id===b.item),origin=body(room,m);
- if(!item||'target' in b||![b.yaw,b.pitch,b.power].every(Number.isFinite)||
-    Math.abs(b.yaw)>Math.PI||b.pitch<-.8||b.pitch>1.15||b.power<0||b.power>1)return 400;
+ const {aim}=b,area=zone(m);
+ const {width,front,back}=playBounds(roomForCapacity(room.capacity),area);
+ if(!item||'target' in b||!aim||![aim.x,aim.y,aim.z].every(Number.isFinite)||
+    Math.abs(aim.x)>width||aim.z<front||aim.z>back||aim.y<0||aim.y>4)return 400;
  if(item.cost&&!m.props?.has(item.id))return 403;
- const area=zone(m);
  if(!origin||b.zone!==area||Date.now()-(m.thrownAt||0)<950)return 409;
  m.thrownAt=Date.now();
- const started=m.thrownAt,path=launch(origin,item,b),key=randomUUID(),from=who(m);
+ const floorAt=z=>area===-2?walkwayHeight(z,room.seats):0;
+ const ground=aim.y===floorAt(aim.z);
+ const started=m.thrownAt,path=launch(origin,item,aim),key=randomUUID(),from=who(m);
  const meta={key,from,zone:area,item:item.id};
  emit({...meta,type:'flight',path});
- const bounds=roomForCapacity(room.capacity);
+ const limit=ground?path.duration:2.6;
  let t=0;
  // Substeps keep the fastest props from skipping a spectator between ticks.
  const tick=setInterval(()=>{
   const now=(Date.now()-started)/1000;
-  const end=Math.min(2.6,now-releaseMs/1000);
+  const end=Math.min(limit,now-releaseMs/1000);
   if(!room.members.size){clearInterval(tick);return;}
   while(t<end){
    t=Math.min(end,t+.012);
    const point=pointAt(path,t);
-   const floor=area===-2?walkwayHeight(point.z,room.seats):0;
-   const wall=area===-2?Math.abs(point.x)>bounds.width/2||point.z<bounds.screenZ||point.z>bounds.maxZ:
-     Math.abs(point.x)>(area===-1?6.2:5)||Math.abs(point.z)>(area===-1?5.2:4);
+   const floor=floorAt(point.z);
+   const wall=Math.abs(point.x)>width||point.z<front||point.z>back;
    let target;
-   if(!wall&&point.y>floor&&Math.hypot(point.x-path.x,point.z-path.z)>.48){
+   // Ignore spectators overlapping the release point on long throws.
+   // Close-range throws must still register even at a shared spawn position.
+   const clear=t>=path.duration*.65||Math.hypot(point.x-path.x,point.z-path.z)>.48;
+   if(!wall&&point.y>floor&&clear){
     for(const member of room.members.values()){
      if(member===m||!member.fan||zone(member)!==area)continue;
      const pos=body(room,member);
      if(pos&&contact(point,pos)){target=who(member);break;}
     }
    }
-   if(target||point.y<=floor+.07||wall||t>=2.6){
+   if(target||point.y<=floor||wall||t>=limit){
     clearInterval(tick);
+    if(!target)point.y=Math.max(point.y,floor);
     emit({...meta,type:'land',point,target});
     return;
    }
